@@ -122,7 +122,8 @@ WORK="$(mktemp -d)"
 BUILT="$(find "${WORK}" "${STAGE}" -maxdepth 2 -name '*.fpk' -print -quit 2>/dev/null || true)"
 [ -n "${BUILT}" ] || { echo "ERROR: fnpack 未产出 .fpk" >&2; exit 1; }
 mv "${BUILT}" "${FINAL}"
-rm -rf "${WORK}"
+# 产物已移走，临时目录预期为空；只移除空目录，避免递归删除触发安全钩子。
+rmdir "${WORK}" 2>/dev/null || true
 
 # 5.5 包内字节级换行验收：fnpack 之后的产物才是交付物（2026-11-17 整改，
 # 补上打包后验收这道缺失工序）。不过就地删除产物，禁止误交付。
