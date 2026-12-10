@@ -7,7 +7,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f6e62'/%3E%3Cpath d='M9 8h14v18H9z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M12 13h8M12 17h8M12 21h5' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="../assets/site.css">
 <style>
-  main { max-width: 900px; }
+  /* 居中：原来只写 max-width，没有 auto 边距，宽屏下整块贴左、右边大片留白 */
+  main { width: min(900px, 100%); margin: 0 auto; padding: 0 16px 40px; }
   .panel { background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; margin: 16px 0; box-shadow: var(--shadow); }
   .panel h2 { margin: 0 0 12px; font-size: 19px; }
   .panel h3 { margin: 18px 0 8px; font-size: 15px; }
@@ -37,6 +38,13 @@
   .paper-q .no { color: var(--muted); font-size: 12px; }
   .paper-q .stem { margin: 6px 0; }
   .paper-q .opt { margin: 3px 0 3px 12px; }
+  /* 答题区：非选择题在纸上要留书写空隙，否则题目一道挨一道，学生没地方写 */
+  .paper-q .ans { margin: 8px 0 0; border: 1px dashed var(--line); border-radius: 6px; }
+  .paper-q .ans.short { height: 62px; }
+  .paper-q .ans.mid { height: 92px; }
+  .paper-q .ans.long { height: 124px; }
+  /* 卷头只在纸上出现 */
+  .paper-head { display: none; }
   @media print {
     .no-print, .tabs, .site-header, .site-footer { display: none !important; }
     /* 生成视图里除卷面以外的控件全部隐掉：表单 panel 没有 no-print 类，
@@ -52,8 +60,14 @@
     /* 题目内部 ID 只在屏幕上用于核对，印在纸上没有意义 */
     .qid { display: none; }
     /* 屏幕上用卡片边框分题，纸上不用；靠间距区分即可 */
-    .paper-q { border: 0; border-radius: 0; padding: 0; margin: 0 0 16px; background: none;
+    .paper-q { border: 0; border-radius: 0; padding: 0; margin: 0 0 14px; background: none;
                break-inside: avoid; page-break-inside: avoid; }
+    /* 答题区：纸上不画虚线框，就是纯空白，按题型给足行高 */
+    .paper-q .ans { border: 0; border-radius: 0; margin: 6px 0 0; }
+    /* 卷头：姓名/班级/日期/得分，屏幕不看，纸上要有 */
+    .paper-head { display: block; margin: 0 0 14px; }
+    .paper-head .ph-title { margin: 0 0 10px; font-size: 17px; text-align: center; }
+    .paper-head .ph-meta { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: #333; }
     @page { margin: 14mm 12mm; }
   }
 </style>
@@ -176,6 +190,11 @@
   var curPaper = null, curGraph = null, chaptersLoaded = {}, msg = '';
 
   function activeSubject() { return $('subject').value; }
+  // 卷头要给人看，用中文名，别把 math/chinese 印在纸上
+  function activeSubjectName() {
+    var sel = $('subject');
+    return (sel.options[sel.selectedIndex] || {}).textContent || activeSubject();
+  }
   function show(which) {
     $('view-gen').hidden = which !== 'gen';
     $('view-rec').hidden = which !== 'rec';
@@ -236,7 +255,7 @@
     P.setPerTopic($('per').value);
     var ids = selectedIds();
     if (!ids.length) { alert('请先勾选章节 / 知识点'); return; }
-    var label = activeSubject() + ' 章节试卷';
+    var label = activeSubjectName() + ' 章节练习卷';
     P.readLiveDataCommit().then(function (dc) {
       curPaper = P.pickPaper(curGraph, {
         subject: activeSubject(), targets: ids, perTopic: $('per').value, mode: $('mode').value,
@@ -247,16 +266,33 @@
     }).catch(function (e) { alert('生成失败：' + e.message); });
   };
 
+  // 答题区高度按题目长度分档：题面越长，估算需要的书写空间越大。
+  // 选择题不给答题区——选项旁边打勾即可，留白反而把卷子撑长。
+  function ansClass(q) {
+    if (q.choices && q.choices.length) return '';
+    var n = (q.prompt || '').length;
+    return n <= 30 ? 'short' : (n <= 80 ? 'mid' : 'long');
+  }
+
   function renderPaper(paper) {
     $('paper-box').hidden = false;
     $('paper-no').textContent = '共 ' + paper.questions.length + ' 题 · 种子 ' + paper.seed.slice(0, 8);
     var box = $('paper'); box.innerHTML = '';
+    // 卷头（只打印）：姓名/班级/日期/得分
+    var head = document.createElement('div');
+    head.className = 'paper-head';
+    head.innerHTML = '<div class="ph-title">' + esc(paper.label || '练习卷') + '</div>' +
+      '<div class="ph-meta"><span>姓名：______________</span><span>班级：____________</span>' +
+      '<span>日期：____________</span><span>得分：____________</span></div>';
+    box.appendChild(head);
     paper.questions.forEach(function (q, i) {
       var d = document.createElement('div'); d.className = 'paper-q';
+      var ac = ansClass(q);
       d.innerHTML = '<div class="no">第 ' + (i + 1) + ' 题' +
         '<span class="qid"> · ' + esc(q.qid) + '</span> · ' + esc(q.topicName) + '</div>' +
         '<div class="stem">' + esc(q.prompt) + '</div>' +
-        (q.choices ? q.choices.map(function (c) { return '<div class="opt">' + esc(c.key) + '. ' + esc(c.text) + '</div>'; }).join('') : '');
+        (q.choices ? q.choices.map(function (c) { return '<div class="opt">' + esc(c.key) + '. ' + esc(c.text) + '</div>'; }).join('') : '') +
+        (ac ? '<div class="ans ' + ac + '"></div>' : '');
       box.appendChild(d);
     });
     box.scrollIntoView({ behavior: 'smooth' });
