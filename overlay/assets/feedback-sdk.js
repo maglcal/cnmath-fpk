@@ -29,14 +29,12 @@
     privacy: "",
   };
 
-  var FALLBACK_ACCENT = "var(--brand, #0f6e62)";
-
   var CSS = [
     /* 右下角入口按钮：白底 + 主色描边，不抢页面视觉 */
     ".cnfb-btn{position:fixed;bottom:24px;z-index:2147483000;display:inline-flex;align-items:center;",
     "gap:6px;padding:8px 15px;border-radius:999px;font-size:13px;line-height:1.15;font-family:inherit;",
-    "cursor:pointer;background:var(--bg-elev,#fff);color:var(--cnfb-accent);",
-    "border:1px solid var(--cnfb-accent);box-shadow:0 2px 10px rgba(23,25,31,.10);",
+    "cursor:pointer;background:var(--bg-elev,#fff);color:var(--cnfb-accent, var(--brand, #0f6e62));",
+    "border:1px solid var(--cnfb-accent, var(--brand, #0f6e62));box-shadow:0 2px 10px rgba(23,25,31,.10);",
     "transition:background .16s ease,box-shadow .16s ease,transform .1s ease}",
     ".cnfb-btn:hover{background:var(--brand-soft,#e6f4f1);box-shadow:0 5px 18px rgba(23,25,31,.14)}",
     ".cnfb-btn:active{transform:translateY(1px)}",
@@ -63,7 +61,7 @@
     "font-size:14px;font-family:inherit;box-sizing:border-box;margin-bottom:14px;",
     "transition:border-color .16s ease,background .16s ease,box-shadow .16s ease}",
     ".cnfb-input::placeholder{color:var(--muted,#5c6370);opacity:.7}",
-    ".cnfb-input:focus{outline:none;border-color:var(--cnfb-accent);background:var(--bg-elev,#fff);",
+    ".cnfb-input:focus{outline:none;border-color:var(--cnfb-accent, var(--brand, #0f6e62));background:var(--bg-elev,#fff);",
     "box-shadow:0 0 0 3px var(--brand-soft,#e6f4f1)}",
     "textarea.cnfb-input{resize:vertical;min-height:96px;line-height:1.6}",
 
@@ -71,8 +69,8 @@
     ".cnfb-type{flex:1;padding:8px 0;border-radius:10px;cursor:pointer;font-size:13px;font-family:inherit;",
     "border:1px solid var(--line,#e3e6ed);background:var(--bg-muted,#eef0f3);color:var(--muted,#5c6370);",
     "transition:background .16s ease,color .16s ease,border-color .16s ease}",
-    ".cnfb-type:hover{border-color:var(--cnfb-accent);color:var(--cnfb-accent)}",
-    ".cnfb-type.on{background:var(--cnfb-accent);border-color:var(--cnfb-accent);",
+    ".cnfb-type:hover{border-color:var(--cnfb-accent, var(--brand, #0f6e62));color:var(--cnfb-accent, var(--brand, #0f6e62))}",
+    ".cnfb-type.on{background:var(--cnfb-accent, var(--brand, #0f6e62));border-color:var(--cnfb-accent, var(--brand, #0f6e62));",
     "color:var(--on-brand,#fff);font-weight:500}",
 
     ".cnfb-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}",
@@ -80,20 +78,23 @@
     "border-radius:10px;color:var(--muted,#5c6370);cursor:pointer;font-size:13px;font-family:inherit;",
     "transition:border-color .16s ease,color .16s ease}",
     ".cnfb-cancel:hover{border-color:var(--text,#17191f);color:var(--text,#17191f)}",
-    ".cnfb-submit{padding:8px 18px;background:var(--cnfb-accent);border:1px solid transparent;",
+    ".cnfb-submit{padding:8px 18px;background:var(--cnfb-accent, var(--brand, #0f6e62));border:1px solid transparent;",
     "border-radius:10px;color:var(--on-brand,#fff);cursor:pointer;font-size:13px;font-family:inherit;",
     "font-weight:500;transition:background .16s ease,opacity .16s ease}",
     ".cnfb-submit:hover{background:var(--brand-strong,#0c574e)}",
-    ".cnfb-submit:disabled{opacity:.55;cursor:default;background:var(--cnfb-accent)}",
+    ".cnfb-submit:disabled{opacity:.55;cursor:default;background:var(--cnfb-accent, var(--brand, #0f6e62))}",
 
     /* 轻提示 */
     ".cnfb-toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);",
-    "background:var(--cnfb-accent);color:var(--on-brand,#fff);padding:9px 16px;border-radius:10px;",
+    "background:var(--cnfb-accent, var(--brand, #0f6e62));color:var(--on-brand,#fff);padding:9px 16px;border-radius:10px;",
     "font-size:13px;line-height:1.4;z-index:2147483001;max-width:82vw;text-align:center;",
     "box-shadow:0 8px 28px rgba(23,25,31,.24);transition:opacity .2s ease;opacity:0;pointer-events:none;",
     "font-family:var(--font,-apple-system,\"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif)}",
 
     "@media (max-width:480px){.cnfb-box{padding:18px;border-radius:14px}.cnfb-title{font-size:16px}}",
+
+    /* 打印卷面时入口与浮层必须消失，否则会跟着题目一起印到纸上 */
+    "@media print{.cnfb-btn,.cnfb-mask,.cnfb-toast{display:none!important}}",
   ].join("\n");
 
   var toastEl = null;
@@ -106,10 +107,14 @@
     (document.head || document.documentElement).appendChild(st);
   }
 
-  // 主色变量统一挂到 body，浮动按钮/遮罩/toast 都能继承
+  // 主色：只有显式传 accent 时才往 body 写变量。没传就什么都不写，
+  // 让样式里的 var(--cnfb-accent, var(--brand, #0f6e62)) 直接落到站点主色。
+  // 早先写法是把 "var(--brand,…)" 这个字符串塞进自定义属性，部分 webview
+  // 内核对「自定义属性值里再套 var()」解析不稳，表现是按钮退化成灰边框灰字。
   function applyAccent() {
+    if (!CFG.accent) return;
     var root = document.body || document.documentElement;
-    root.style.setProperty("--cnfb-accent", CFG.accent || FALLBACK_ACCENT);
+    root.style.setProperty("--cnfb-accent", CFG.accent);
   }
 
   function el(tag, cls, attrs) {

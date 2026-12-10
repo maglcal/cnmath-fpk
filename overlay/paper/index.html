@@ -39,9 +39,22 @@
   .paper-q .opt { margin: 3px 0 3px 12px; }
   @media print {
     .no-print, .tabs, .site-header, .site-footer { display: none !important; }
+    /* 生成视图里除卷面以外的控件全部隐掉：表单 panel 没有 no-print 类，
+       之前整块（学科/抽题数/章节勾选/按钮）都被打进了卷面。用结构选择器兜住，
+       以后往里加控件也不会再漏。 */
+    #view-gen > .panel:not(#paper-box) { display: none !important; }
+    #view-rec { display: none !important; }
     body { background: #fff; }
+    main { max-width: none; margin: 0; padding: 0; }
     .panel { border: 0; box-shadow: none; padding: 0; margin: 0; }
-    .paper-q { break-inside: avoid; page-break-inside: avoid; }
+    /* 卷面标题带「共 N 题 · 种子 xxx」，是给人看的元信息，不该印在卷子上 */
+    #paper-box > h2 { display: none; }
+    /* 题目内部 ID 只在屏幕上用于核对，印在纸上没有意义 */
+    .qid { display: none; }
+    /* 屏幕上用卡片边框分题，纸上不用；靠间距区分即可 */
+    .paper-q { border: 0; border-radius: 0; padding: 0; margin: 0 0 16px; background: none;
+               break-inside: avoid; page-break-inside: avoid; }
+    @page { margin: 14mm 12mm; }
   }
 </style>
 </head>
@@ -240,7 +253,8 @@
     var box = $('paper'); box.innerHTML = '';
     paper.questions.forEach(function (q, i) {
       var d = document.createElement('div'); d.className = 'paper-q';
-      d.innerHTML = '<div class="no">第 ' + (i + 1) + ' 题 · ' + esc(q.qid) + ' · ' + esc(q.topicName) + '</div>' +
+      d.innerHTML = '<div class="no">第 ' + (i + 1) + ' 题' +
+        '<span class="qid"> · ' + esc(q.qid) + '</span> · ' + esc(q.topicName) + '</div>' +
         '<div class="stem">' + esc(q.prompt) + '</div>' +
         (q.choices ? q.choices.map(function (c) { return '<div class="opt">' + esc(c.key) + '. ' + esc(c.text) + '</div>'; }).join('') : '');
       box.appendChild(d);
