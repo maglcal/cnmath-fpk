@@ -92,16 +92,26 @@
     <a class="btn" href="./">返回应用首页</a>
   </div>
 
-  <h2>版本更新</h2>
+  <h2>本版更新内容</h2>
   <div class="card">
-    <p>本页显示当前版本（见页面顶部版本戳）。点击下方按钮可联网查询
+    <p><strong>当前安装版本 v{{VER}}</strong>　本版改动要点如下。</p>
+    <ul>
+{{LATEST_CHANGES}}
+    </ul>
+    <p class="muted">以上仅为本版要点。更早版本与完整逐条说明见
+      <a href="CHANGES.html">CHANGES.html（改动清单）</a>，每版随包同步更新。</p>
+  </div>
+
+  <h2>版本更新检查</h2>
+  <div class="card">
+    <p>当前版本见页面顶部版本戳。点击下方按钮可联网查询
       <a href="https://github.com/maglcal/cnmath-fpk/releases">maglcal/cnmath-fpk 公开发布页</a>
       是否有新版本；查询只读公开信息，不发送任何数据。</p>
     <p><button class="btn" id="update-check-btn">检查更新</button>
       <button class="btn" id="update-auto">开启自动提醒</button></p>
     <p class="muted" id="update-result">未检查。自动提醒（可选）：开启后每天最多联网查询一次，
       发现新版本时在首页显示提醒横幅；不开启则零联网，「断网也能用」不受影响。</p>
-    <p class="muted">更新包同样发布在上述发布页（<code>cnmath-main-vX.Y.Z.fpk</code>），
+    <p class="muted">更新包发布在同一发布页（<code>cnmath-main-vX.Y.Z.fpk</code>），
       下载后在飞牛「应用中心 → 手动安装」升级即可，配置与数据不受影响。</p>
   </div>
 

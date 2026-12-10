@@ -307,8 +307,29 @@ def main():
     need(bool(mv), 'manifest 缺少 version=')
     about = out / 'ABOUT-NAS.html'
     at = about.read_text(encoding='utf-8')
+
+    # 关于页「本版更新内容」：从 CHANGES.html 抽当前版本小节的条目，构建时生成。
+    # 同源，不靠手抄 —— 否则每版要改两处，忘一处就是用户眼里「更新说明里什么都没写」。
+    # 版本小节找不到直接 FAIL，不让空的更新说明随包发出去。
+    ver = mv.group(1).strip() if mv else ''
+    changes = (out / 'CHANGES.html').read_text(encoding='utf-8')
+    sec = None
+    for pat in (r'<h2[^>]*>\s*main-v' + re.escape(ver) + r'(?![0-9.])[^<]*</h2>',
+                r'<h2[^>]*>\s*' + re.escape(ver) + r'(?![0-9.])[^<]*</h2>'):
+        m2 = re.search(pat, changes)
+        if m2:
+            sec = m2
+            break
+    need(sec is not None, 'CHANGES.html 找不到当前版本 %s 的小节标题' % ver)
+    mc = re.search(r'<div class="card">(.*?)</div>', changes[sec.end():], re.S)
+    need(mc is not None, 'CHANGES.html 版本 %s 小节缺少 card 内容' % ver)
+    latest_lis = re.findall(r'<li>(.*?)</li>', mc.group(1), re.S)
+    need(bool(latest_lis), 'CHANGES.html 版本 %s 小节没有任何 <li> 条目' % ver)
+    latest_html = '\n'.join('      <li>%s</li>' % x.strip() for x in latest_lis)
+
     for token, value in {
-        '{{VER}}': (mv.group(1).strip() if mv else ''),
+        '{{VER}}': ver,
+        '{{LATEST_CHANGES}}': latest_html,
         '{{BUILD_ID}}': args.build_id,
         '{{BUILD_LABEL}}': args.build_label,
         '{{UPSTREAM7}}': commit[:7],

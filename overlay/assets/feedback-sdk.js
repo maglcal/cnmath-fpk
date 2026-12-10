@@ -4,12 +4,17 @@
  * 用法：
  *   <script src="feedback-sdk.js"
  *           data-endpoint="https://你的反馈中心域名"
- *           data-plugin="fnmedia-ext"
+ *           data-plugin="cn-math-taxonomy"
  *           data-version="1.2.0"></script>
  * 引入后页面右下角出现「反馈」按钮，点击弹出表单。
  *
  * 或手动初始化：
  *   FeedbackSDK.init({ endpoint, plugin, version, position:'right' })
+ *
+ * 配色：默认继承宿主页的 CSS 变量（--brand / --bg-elev / --text / --line /
+ * --bg-muted / --muted / --brand-strong / --brand-soft / --on-brand / --font），
+ * 因此会自动跟随当前学科主色。宿主没有这些变量时回退到墨绿浅色主题。
+ * 需要强制指定主色时传 accent。
  */
 (function () {
   "use strict";
@@ -19,32 +24,109 @@
     plugin: "",
     version: "",
     position: "right",
-    accent: "#4f8cff",
+    accent: "",            // 留空 = 跟随宿主 --brand
     showContext: true,
     privacy: "",
   };
 
+  var FALLBACK_ACCENT = "var(--brand, #0f6e62)";
+
+  var CSS = [
+    /* 右下角入口按钮：白底 + 主色描边，不抢页面视觉 */
+    ".cnfb-btn{position:fixed;bottom:24px;z-index:2147483000;display:inline-flex;align-items:center;",
+    "gap:6px;padding:8px 15px;border-radius:999px;font-size:13px;line-height:1.15;font-family:inherit;",
+    "cursor:pointer;background:var(--bg-elev,#fff);color:var(--cnfb-accent);",
+    "border:1px solid var(--cnfb-accent);box-shadow:0 2px 10px rgba(23,25,31,.10);",
+    "transition:background .16s ease,box-shadow .16s ease,transform .1s ease}",
+    ".cnfb-btn:hover{background:var(--brand-soft,#e6f4f1);box-shadow:0 5px 18px rgba(23,25,31,.14)}",
+    ".cnfb-btn:active{transform:translateY(1px)}",
+
+    /* 遮罩 */
+    ".cnfb-mask{position:fixed;inset:0;background:rgba(23,25,31,.42);display:flex;align-items:center;",
+    "justify-content:center;z-index:2147483000;padding:16px;animation:cnfb-fade .16s ease-out}",
+    "@keyframes cnfb-fade{from{opacity:0}to{opacity:1}}",
+    "@keyframes cnfb-pop{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}",
+
+    /* 弹窗本体 */
+    ".cnfb-box{background:var(--bg-elev,#fff);color:var(--text,#17191f);width:460px;max-width:100%;",
+    "border-radius:16px;padding:22px;border:1px solid var(--line,#e3e6ed);max-height:88vh;overflow:auto;",
+    "font-family:var(--font,-apple-system,\"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif);",
+    "font-size:14px;line-height:1.5;box-shadow:0 24px 64px rgba(23,25,31,.22);",
+    "animation:cnfb-pop .18s ease-out}",
+
+    ".cnfb-title{font-size:17px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}",
+    ".cnfb-sub{font-size:12px;color:var(--muted,#5c6370);margin:0 0 16px;line-height:1.6}",
+    ".cnfb-label{display:block;font-size:12px;color:var(--muted,#5c6370);margin-bottom:6px}",
+
+    ".cnfb-input{width:100%;padding:9px 11px;background:var(--bg-muted,#eef0f3);",
+    "border:1px solid var(--line,#e3e6ed);border-radius:10px;color:var(--text,#17191f);",
+    "font-size:14px;font-family:inherit;box-sizing:border-box;margin-bottom:14px;",
+    "transition:border-color .16s ease,background .16s ease,box-shadow .16s ease}",
+    ".cnfb-input::placeholder{color:var(--muted,#5c6370);opacity:.7}",
+    ".cnfb-input:focus{outline:none;border-color:var(--cnfb-accent);background:var(--bg-elev,#fff);",
+    "box-shadow:0 0 0 3px var(--brand-soft,#e6f4f1)}",
+    "textarea.cnfb-input{resize:vertical;min-height:96px;line-height:1.6}",
+
+    ".cnfb-types{display:flex;gap:8px;margin-bottom:14px}",
+    ".cnfb-type{flex:1;padding:8px 0;border-radius:10px;cursor:pointer;font-size:13px;font-family:inherit;",
+    "border:1px solid var(--line,#e3e6ed);background:var(--bg-muted,#eef0f3);color:var(--muted,#5c6370);",
+    "transition:background .16s ease,color .16s ease,border-color .16s ease}",
+    ".cnfb-type:hover{border-color:var(--cnfb-accent);color:var(--cnfb-accent)}",
+    ".cnfb-type.on{background:var(--cnfb-accent);border-color:var(--cnfb-accent);",
+    "color:var(--on-brand,#fff);font-weight:500}",
+
+    ".cnfb-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}",
+    ".cnfb-cancel{padding:8px 16px;background:transparent;border:1px solid var(--line,#e3e6ed);",
+    "border-radius:10px;color:var(--muted,#5c6370);cursor:pointer;font-size:13px;font-family:inherit;",
+    "transition:border-color .16s ease,color .16s ease}",
+    ".cnfb-cancel:hover{border-color:var(--text,#17191f);color:var(--text,#17191f)}",
+    ".cnfb-submit{padding:8px 18px;background:var(--cnfb-accent);border:1px solid transparent;",
+    "border-radius:10px;color:var(--on-brand,#fff);cursor:pointer;font-size:13px;font-family:inherit;",
+    "font-weight:500;transition:background .16s ease,opacity .16s ease}",
+    ".cnfb-submit:hover{background:var(--brand-strong,#0c574e)}",
+    ".cnfb-submit:disabled{opacity:.55;cursor:default;background:var(--cnfb-accent)}",
+
+    /* 轻提示 */
+    ".cnfb-toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);",
+    "background:var(--cnfb-accent);color:var(--on-brand,#fff);padding:9px 16px;border-radius:10px;",
+    "font-size:13px;line-height:1.4;z-index:2147483001;max-width:82vw;text-align:center;",
+    "box-shadow:0 8px 28px rgba(23,25,31,.24);transition:opacity .2s ease;opacity:0;pointer-events:none;",
+    "font-family:var(--font,-apple-system,\"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif)}",
+
+    "@media (max-width:480px){.cnfb-box{padding:18px;border-radius:14px}.cnfb-title{font-size:16px}}",
+  ].join("\n");
+
   var toastEl = null;
 
-  function el(tag, attrs, style) {
+  function ensureStyle() {
+    if (document.getElementById("cnfb-style")) return;
+    var st = document.createElement("style");
+    st.id = "cnfb-style";
+    st.textContent = CSS;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  // 主色变量统一挂到 body，浮动按钮/遮罩/toast 都能继承
+  function applyAccent() {
+    var root = document.body || document.documentElement;
+    root.style.setProperty("--cnfb-accent", CFG.accent || FALLBACK_ACCENT);
+  }
+
+  function el(tag, cls, attrs) {
     var e = document.createElement(tag);
+    if (cls) e.className = cls;
     if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]);
-    if (style) for (var s in style) e.style[s] = style[s];
     return e;
   }
 
   function toast(msg, ms) {
+    ensureStyle();
     if (!toastEl) {
-      toastEl = el("div", null, {
-        position: "fixed", left: "50%", bottom: "96px", transform: "translateX(-50%)",
-        background: "rgba(20,22,28,.95)", color: "#fff", padding: "9px 16px",
-        borderRadius: "8px", fontSize: "13px", zIndex: "2147483000",
-        boxShadow: "0 6px 24px rgba(0,0,0,.35)", transition: "opacity .2s",
-        opacity: "0", pointerEvents: "none", maxWidth: "82vw",
-      });
+      toastEl = el("div", "cnfb-toast");
       document.body.appendChild(toastEl);
     }
     toastEl.textContent = msg;
+    // 强制重排后再提不透明度，避免连点时动画不重放
     toastEl.style.opacity = "1";
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { toastEl.style.opacity = "0"; }, ms || 2200);
@@ -75,47 +157,56 @@
   }
 
   function buildModal() {
-    var mask = el("div", null, {
-      position: "fixed", inset: "0", background: "rgba(0,0,0,.55)",
-      display: "flex", alignItems: "center", justifyContent: "center",
-      zIndex: "2147483000", padding: "16px",
+    ensureStyle();
+    applyAccent();
+
+    var mask = el("div", "cnfb-mask");
+    var box = el("div", "cnfb-box", { role: "dialog", "aria-modal": "true", "aria-label": "提交反馈" });
+
+    var h = el("div", "cnfb-title");
+    h.textContent = "提交反馈";
+    var sub = el("div", "cnfb-sub");
+    sub.textContent = CFG.privacy || "反馈会提交到开发者服务器，请勿填写密码等敏感信息。";
+
+    var lbType = el("label", "cnfb-label");
+    lbType.textContent = "类型";
+    var typeWrap = el("div", "cnfb-types");
+
+    var lbTitle = el("label", "cnfb-label", { for: "cnfb-title-input" });
+    lbTitle.textContent = "标题";
+    var inTitle = el("input", "cnfb-input", {
+      id: "cnfb-title-input", maxlength: "120", placeholder: "一句话描述",
     });
 
-    var box = el("div", null, {
-      background: "#171a21", color: "#e6e9ef", width: "460px", maxWidth: "100%",
-      borderRadius: "14px", padding: "22px", fontFamily:
-        '-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif',
-      border: "1px solid #2a3040", maxHeight: "88vh", overflow: "auto",
+    var lbContent = el("label", "cnfb-label", { for: "cnfb-content-input" });
+    lbContent.textContent = "详细描述";
+    var inContent = el("textarea", "cnfb-input", {
+      id: "cnfb-content-input", rows: "5", maxlength: "5000",
+      placeholder: "发生了什么 / 你期望怎样",
     });
 
-    box.innerHTML =
-      '<div style="font-size:16px;font-weight:600;margin-bottom:4px">提交反馈</div>' +
-      '<div style="font-size:12px;color:#8b93a3;margin-bottom:16px">' +
-      (CFG.privacy || '反馈会提交到开发者服务器，请勿填写密码等敏感信息。') + '</div>' +
-      '<label style="font-size:12px;color:#8b93a3">类型</label>' +
-      '<div id="fsdk-types" style="display:flex;gap:8px;margin:6px 0 14px"></div>' +
-      '<label style="font-size:12px;color:#8b93a3">标题</label>' +
-      '<input id="fsdk-title" maxlength="120" placeholder="一句话描述" ' +
-      'style="width:100%;margin:6px 0 14px;padding:9px 11px;background:#0f1115;' +
-      'border:1px solid #2a3040;border-radius:8px;color:#e6e9ef;font-size:13px;box-sizing:border-box">' +
-      '<label style="font-size:12px;color:#8b93a3">详细描述</label>' +
-      '<textarea id="fsdk-content" rows="5" maxlength="5000" placeholder="发生了什么 / 你期望怎样" ' +
-      'style="width:100%;margin:6px 0 14px;padding:9px 11px;background:#0f1115;' +
-      'border:1px solid #2a3040;border-radius:8px;color:#e6e9ef;font-size:13px;' +
-      'box-sizing:border-box;resize:vertical;font-family:inherit"></textarea>' +
-      '<label style="font-size:12px;color:#8b93a3">联系方式（选填）</label>' +
-      '<input id="fsdk-contact" maxlength="120" placeholder="邮箱 / IM，方便回复你" ' +
-      'style="width:100%;margin:6px 0 6px;padding:9px 11px;background:#0f1115;' +
-      'border:1px solid #2a3040;border-radius:8px;color:#e6e9ef;font-size:13px;box-sizing:border-box">' +
-      // 蜜罐字段：正常人看不见也不会填
-      '<input id="fsdk-website" type="text" tabindex="-1" autocomplete="off" ' +
-      'style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" aria-hidden="true">' +
-      '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">' +
-      '<button id="fsdk-cancel" style="padding:8px 16px;background:transparent;' +
-      'border:1px solid #2a3040;border-radius:8px;color:#e6e9ef;cursor:pointer;font-size:13px">取消</button>' +
-      '<button id="fsdk-submit" style="padding:8px 18px;background:' + CFG.accent + ';' +
-      'border:none;border-radius:8px;color:#fff;cursor:pointer;font-size:13px">提交</button>' +
-      '</div>';
+    var lbContact = el("label", "cnfb-label", { for: "cnfb-contact-input" });
+    lbContact.textContent = "联系方式（选填）";
+    var inContact = el("input", "cnfb-input", {
+      id: "cnfb-contact-input", maxlength: "120", placeholder: "邮箱 / IM，方便回复你",
+    });
+
+    // 蜜罐字段：正常人看不见也不会填
+    var honey = el("input", null, {
+      type: "text", tabindex: "-1", autocomplete: "off", "aria-hidden": "true",
+    });
+    honey.style.cssText = "position:absolute;left:-9999px;width:1px;height:1px;opacity:0";
+
+    var actions = el("div", "cnfb-actions");
+    var btnCancel = el("button", "cnfb-cancel");
+    btnCancel.textContent = "取消";
+    var btnSubmit = el("button", "cnfb-submit");
+    btnSubmit.textContent = "提交";
+    actions.appendChild(btnCancel);
+    actions.appendChild(btnSubmit);
+
+    [h, sub, lbType, typeWrap, lbTitle, inTitle, lbContent, inContent,
+      lbContact, inContact, honey, actions].forEach(function (n) { box.appendChild(n); });
 
     mask.appendChild(box);
     document.body.appendChild(mask);
@@ -127,41 +218,34 @@
       { v: "experience", t: "体验" },
     ];
     var chosen = "issue";
-    var typeWrap = box.querySelector("#fsdk-types");
     types.forEach(function (tp, i) {
-      var b = el("button", null, {
-        flex: "1", padding: "7px 0", borderRadius: "8px", cursor: "pointer",
-        fontSize: "13px", border: "1px solid #2a3040",
-        background: i === 0 ? CFG.accent : "transparent",
-        color: i === 0 ? "#fff" : "#e6e9ef",
-      });
+      var b = el("button", i === 0 ? "cnfb-type on" : "cnfb-type");
+      b.type = "button";
       b.textContent = tp.t;
       b.onclick = function () {
         chosen = tp.v;
         Array.prototype.forEach.call(typeWrap.children, function (c, ci) {
-          c.style.background = ci === i ? CFG.accent : "transparent";
-          c.style.color = ci === i ? "#fff" : "#e6e9ef";
+          c.className = ci === i ? "cnfb-type on" : "cnfb-type";
         });
       };
       typeWrap.appendChild(b);
     });
 
     function close() { mask.remove(); }
-    box.querySelector("#fsdk-cancel").onclick = close;
+    btnCancel.onclick = close;
     mask.addEventListener("click", function (e) { if (e.target === mask) close(); });
 
-    box.querySelector("#fsdk-submit").onclick = function () {
-      var title = box.querySelector("#fsdk-title").value.trim();
-      var content = box.querySelector("#fsdk-content").value.trim();
-      var contact = box.querySelector("#fsdk-contact").value.trim();
-      var honeypot = box.querySelector("#fsdk-website").value;
+    btnSubmit.onclick = function () {
+      var title = inTitle.value.trim();
+      var content = inContent.value.trim();
+      var contact = inContact.value.trim();
+      var honeypot = honey.value;
 
       if (!title) { toast("请填写标题"); return; }
       if (!content) { toast("请填写详细描述"); return; }
 
-      var btn = this;
-      btn.disabled = true;
-      btn.textContent = "提交中…";
+      btnSubmit.disabled = true;
+      btnSubmit.textContent = "提交中…";
 
       FeedbackSDK.submit({
         type: chosen, title: title, content: content, contact: contact,
@@ -175,29 +259,31 @@
           throw new Error("提交失败");
         }
       }).catch(function () {
-        btn.disabled = false;
-        btn.textContent = "提交";
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = "提交";
         toast("提交失败，请稍后重试");
       });
     };
 
-    setTimeout(function () {
-      var t = box.querySelector("#fsdk-title");
-      if (t) t.focus();
-    }, 50);
+    setTimeout(function () { inTitle.focus(); }, 50);
   }
 
   function buildButton() {
-    var b = el("button", null, {
-      position: "fixed", bottom: "24px",
-      right: CFG.position === "left" ? "auto" : "24px",
-      left: CFG.position === "left" ? "24px" : "auto",
-      zIndex: "2147483000", padding: "9px 16px", borderRadius: "999px",
-      background: CFG.accent, color: "#fff", border: "none", cursor: "pointer",
-      fontSize: "13px", boxShadow: "0 6px 20px rgba(0,0,0,.3)",
-      display: "flex", alignItems: "center", gap: "6px",
-    });
-    b.innerHTML = '<span style="font-size:15px">✎</span> 反馈';
+    ensureStyle();
+    applyAccent();
+    var b = el("button", "cnfb-btn");
+    b.type = "button";
+    if (CFG.position === "left") {
+      b.style.left = "24px";
+    } else {
+      b.style.right = "24px";
+    }
+    var icon = el("span");
+    icon.textContent = "✎";
+    icon.style.fontSize = "15px";
+    icon.style.lineHeight = "1";
+    b.appendChild(icon);
+    b.appendChild(document.createTextNode(" 反馈"));
     b.title = "提交问题 · 建议 · 体验";
     b.onclick = buildModal;
     document.body.appendChild(b);
@@ -262,7 +348,7 @@
         plugin: plugin,
         version: s.getAttribute("data-version") || "",
         position: s.getAttribute("data-position") || "right",
-        accent: s.getAttribute("data-accent") || CFG.accent,
+        accent: s.getAttribute("data-accent") || "",
         privacy: s.getAttribute("data-privacy") || "",
       });
     }
