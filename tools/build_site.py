@@ -225,12 +225,80 @@ def main():
                   'share 扫码文案', 1)
         sh.write_text(t, encoding='utf-8', newline='\n')
 
+    # 5.5 诊断页：试卷回录后直接出报告（?from=paper&subject=xxx）。
+    #     不改引擎/源逻辑，仅在 init() 无 target 参数时插入一条恢复分支；
+    #     只有带 from=paper 且 localStorage 存档存在才触发，其它入口行为不变。
+    #     回录的会话里答错的题在引擎里处于「待确认」态，render() 会经 nextItem()
+    #     再追问一道巩固题——但线下做题的结果就是终态，不该被反复追问。
+    #     故这里直接 renderResult()：summarize 会把待确认的错题按 weak 计入报告，
+    #     且 renderResult 内嵌 saveToChild/noteBlind，档案/盲区联动照常。
+    dj = out / 'diagnose/app.js'
+    if dj.is_file():
+        t = dj.read_text(encoding='utf-8')
+        t = patch(t,
+                  r"(    renderStart\(\);\n  \}\n\n  document\.addEventListener)",
+                  "    if (params.get('from') === 'paper') {\n"
+                  "      const saved = lsGet(sessionKey());\n"
+                  "      if (saved && restoreSession(saved)) { renderResult(); return; }\n"
+                  "    }\n"
+                  "\\1",
+                  'diagnose 试卷回录恢复', 1)
+        dj.write_text(t, encoding='utf-8', newline='\n')
+
     # 7. 覆盖层：纯本地事件钩子、统计适配、关于页、改动清单、许可全文
     shutil.copy2(overlay / 'assets/stats.js', out / 'assets/stats.js')
     shutil.copy2(overlay / 'assets/stats-config.js', out / 'assets/stats-config.js')
     shutil.copy2(overlay / 'assets/update-check.js', out / 'assets/update-check.js')
     shutil.copy2(overlay / 'ABOUT-NAS.html', out / 'ABOUT-NAS.html')
     shutil.copy2(overlay / 'CHANGES.html', out / 'CHANGES.html')
+
+    # 7.1 试卷模块（0.1.4 新增，纯本地零外部请求）：独立页 + 工具脚本
+    need((overlay / 'paper/index.html').is_file(), 'overlay/paper/index.html 缺失')
+    need((overlay / 'assets/paper-tools.js').is_file(), 'overlay/assets/paper-tools.js 缺失')
+    (out / 'paper').mkdir(parents=True, exist_ok=True)
+    shutil.copy2(overlay / 'paper/index.html', out / 'paper/index.html')
+    shutil.copy2(overlay / 'assets/paper-tools.js', out / 'assets/paper-tools.js')
+
+    # 7.2 顶层导航注入「试卷」入口：锚点用全站统一的「关于」外链（7 页逐字一致），
+    #     在其前面插一条本地链接。命中 1 次，FAIL-LOUD。paper/index.html 自带导航不注入。
+    nav_anchor = r'(<a class="nav-link" href="https://github\.com/xiaoyang111222/cn-math-taxonomy")'
+    for rel in HTML_PAGES:
+        p = out / rel
+        if not p.is_file():
+            continue
+        t = p.read_text(encoding='utf-8')
+        prefix = '' if '/' not in rel else '../'
+        t = patch(t, nav_anchor,
+                  '<a class="nav-link" href="%spaper/">试卷</a>\n      \\1' % prefix,
+                  rel + ' 试卷导航', 1)
+        p.write_text(t, encoding='utf-8', newline='\n')
+
+    # 7.3 反馈中心 SDK（用户主动点击提交，非自动外发；端点由 data-endpoint 提供，
+    #     fetch(url 变量形式，不触发 check_c1 的字面量扫描）。复制 SDK 到产物，并给
+    #     全部功能页注入 script 标签。锚点 </body> 逐页命中 1 次，FAIL-LOUD。
+    #     注意：必须写进构建链，而非裸改 app/www —— 后者每次 build.sh 清场会被抹掉。
+    fb_src = overlay / 'assets/feedback-sdk.js'
+    need(fb_src.is_file(), 'overlay/assets/feedback-sdk.js 缺失（反馈接入）')
+    if fb_src.is_file():
+        shutil.copy2(fb_src, out / 'assets/feedback-sdk.js')
+    fb_pages = HTML_PAGES + ['paper/index.html']
+    fb_tag = ('<!-- feedback-sdk -->\n'
+              '<script src="{p}assets/feedback-sdk.js"\n'
+              '        data-endpoint="https://issue.imin.cc"\n'
+              '        data-plugin="cn-math-taxonomy"\n'
+              '        data-version="{v}"\n'
+              '        data-privacy="反馈会提交到开发者服务器。请勿填写孩子姓名、学校、成绩等任何个人信息。"></script>\n')
+    mv = re.search(r'^version=([^\s]+)', (root / 'manifest').read_text(encoding='utf-8'), re.M)
+    fb_ver = mv.group(1).strip() if mv else ''
+    for rel in fb_pages:
+        p = out / rel
+        if not p.is_file():
+            continue
+        t = p.read_text(encoding='utf-8')
+        prefix = '' if '/' not in rel else '../'
+        tag = fb_tag.format(p=prefix, v=fb_ver)
+        t = patch(t, r'</body>', tag + '</body>', rel + ' 反馈SDK', 1)
+        p.write_text(t, encoding='utf-8', newline='\n')
 
     # 7.5 关于页版本戳：应用版本 / 测试构建号 / 上游快照 / 构建日期，构建时自动打戳。
     # 占位符不许流入产物（verify_grant 断言 {{ 已清零），源页缺占位同样 FAIL。

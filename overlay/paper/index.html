@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>试卷 · 中小学知识图谱（本地版）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f6e62'/%3E%3Cpath d='M9 8h14v18H9z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M12 13h8M12 17h8M12 21h5' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+  main { max-width: 900px; }
+  .panel { background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; margin: 16px 0; box-shadow: var(--shadow); }
+  .panel h2 { margin: 0 0 12px; font-size: 19px; }
+  .panel h3 { margin: 18px 0 8px; font-size: 15px; }
+  .tabs { display: flex; gap: 8px; margin: 4px 0 18px; flex-wrap: wrap; }
+  .tabs button { padding: 8px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-elev); color: var(--text); cursor: pointer; font-size: 14px; }
+  .tabs button.on { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  select, input[type="number"], input[type="text"] { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-elev); color: var(--text); font-size: 14px; }
+  .btn { padding: 9px 18px; border: 1px solid var(--brand); border-radius: 9px; background: var(--brand); color: var(--on-brand); cursor: pointer; font-size: 14px; text-decoration: none; }
+  .btn.ghost { background: var(--bg-elev); color: var(--brand); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .err { color: var(--bad); background: var(--bad-bg); border-radius: 8px; padding: 10px 14px; margin: 10px 0; font-size: 14px; }
+  .ok { color: var(--ok); background: var(--ok-bg); border-radius: 8px; padding: 10px 14px; margin: 10px 0; font-size: 14px; }
+  .chapters { max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
+  .chapters details { margin: 6px 0; }
+  .chapters summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+  .chapters .topic { display: flex; gap: 8px; align-items: baseline; padding: 2px 0 2px 18px; font-size: 14px; }
+  .chapters .topic small { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: left; vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); }
+  .pick { display: flex; gap: 10px; }
+  .pick label { cursor: pointer; white-space: nowrap; }
+  .paper-q { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 10px 0; background: var(--bg-elev); }
+  .paper-q .no { color: var(--muted); font-size: 12px; }
+  .paper-q .stem { margin: 6px 0; }
+  .paper-q .opt { margin: 3px 0 3px 12px; }
+  @media print {
+    .no-print, .tabs, .site-header, .site-footer { display: none !important; }
+    body { background: #fff; }
+    .panel { border: 0; box-shadow: none; padding: 0; margin: 0; }
+    .paper-q { break-inside: avoid; page-break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<header class="site-header no-print">
+  <a class="brand" href="../">
+    <span class="brand-copy"><span class="brand-name">中小学·高中知识图谱</span><span class="brand-kicker">学习路径</span></span>
+  </a>
+  <nav class="site-nav" aria-label="主导航">
+    <div class="page-links">
+      <a class="nav-link" href="../">首页</a>
+      <a class="nav-link" href="../explore/">知识图谱</a>
+      <a class="nav-link" href="../diagnose/">诊断</a>
+      <a class="nav-link active" href="./" aria-current="page">试卷</a>
+      <a class="nav-link" href="../children/">档案</a>
+      <a class="nav-link" href="../wrongbook/">错题本</a>
+      <a class="nav-link" href="https://github.com/xiaoyang111222/cn-math-taxonomy" target="_blank" rel="noopener noreferrer">关于</a>
+    </div>
+  </nav>
+</header>
+
+<main>
+  <div class="panel no-print">
+    <h2>试卷：导出题目 · 回录结果</h2>
+    <p class="muted">勾选章节生成一套卷子 → 导出 JSON 或打印 → 线下作答 → 回录每题结果 → 自动生成诊断报告。全程数据留在本机，不联网。</p>
+    <div class="tabs">
+      <button id="tab-gen" class="on" type="button">1 · 生成试卷</button>
+      <button id="tab-rec" type="button">2 · 回录结果</button>
+    </div>
+  </div>
+
+  <!-- 生成 -->
+  <section id="view-gen">
+    <div class="panel">
+      <div class="row">
+        <label class="field">学科
+          <select id="subject">
+            <option value="math">数学</option><option value="chinese">语文</option><option value="science">科学</option>
+            <option value="morality">道法</option><option value="history">历史</option><option value="geography">地理</option>
+            <option value="biology">生物</option><option value="chemistry">化学</option><option value="english">英语</option><option value="physics">物理</option>
+          </select>
+        </label>
+        <label class="field">每知识点抽题数（1–5）
+          <input id="per" type="number" min="1" max="5" step="1" value="2">
+        </label>
+        <label class="field">出题模式
+          <select id="mode"><option value="screen">仅所选章节（推荐）</option><option value="target">含先修回溯</option></select>
+        </label>
+        <label class="field">随机种子（可留空）
+          <input id="seed" type="text" placeholder="留空随机">
+        </label>
+      </div>
+      <h3>勾选章节</h3>
+      <div id="chapters" class="chapters"><p class="muted">加载知识点中……</p></div>
+      <div class="row" style="margin-top:12px">
+        <button id="btn-all" class="btn ghost" type="button">全选可见</button>
+        <button id="btn-none" class="btn ghost" type="button">清空</button>
+        <button id="btn-gen" class="btn" type="button">生成试卷</button>
+        <span id="selected" class="muted">已选 0 个知识点</span>
+      </div>
+    </div>
+    <div id="paper-box" class="panel" hidden>
+      <h2>卷面预览 <span id="paper-no" class="muted"></span></h2>
+      <div id="paper"></div>
+      <div class="row no-print" style="margin-top:16px">
+        <button id="btn-json" class="btn" type="button">导出 JSON（含参考答案）</button>
+        <button id="btn-print" class="btn ghost" type="button">打印 / 存 PDF（不含答案）</button>
+        <button id="btn-rec-jump" class="btn ghost" type="button">去回录结果 →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 回录 -->
+  <section id="view-rec" hidden>
+    <div class="panel">
+      <h2>回录结果</h2>
+      <div class="row">
+        <label class="field">学科
+          <select id="rec-subject">
+            <option value="math">数学</option><option value="chinese">语文</option><option value="science">科学</option>
+            <option value="morality">道法</option><option value="history">历史</option><option value="geography">地理</option>
+            <option value="biology">生物</option><option value="chemistry">化学</option><option value="english">英语</option><option value="physics">物理</option>
+          </select>
+        </label>
+        <label class="field">导入试卷 JSON
+          <input id="file" type="file" accept=".json,application/json">
+        </label>
+        <button id="btn-result-file" class="btn ghost" type="button">导入已填结果 JSON</button>
+      </div>
+      <div id="rec-msg"></div>
+      <div id="rec-table-box" hidden>
+        <table>
+          <thead><tr><th>#</th><th>题号 / 知识点</th><th>题干</th><th>结果</th></tr></thead>
+          <tbody id="rec-rows"></tbody>
+        </table>
+        <div class="row" style="margin-top:14px">
+          <button id="btn-export-result" class="btn ghost" type="button">导出已填结果（可分享）</button>
+          <button id="btn-apply" class="btn" type="button">生成诊断报告</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <p><a href="../ABOUT-NAS.html">关于 / 数据来源</a> · <a href="../CHANGES.html">改动清单</a></p>
+</footer>
+
+<script src="../diagnose/engine.js"></script>
+<script src="../assets/stem-compat.js"></script>
+<script src="../assets/children.js"></script>
+<script src="../assets/wrongbook.js"></script>
+<script src="../assets/paper-tools.js"></script>
+<script>
+(function () {
+  'use strict';
+  var P = window.CnmPaper;
+  var $ = function (id) { return document.getElementById(id); };
+  var curPaper = null, curGraph = null, chaptersLoaded = {}, msg = '';
+
+  function activeSubject() { return $('subject').value; }
+  function show(which) {
+    $('view-gen').hidden = which !== 'gen';
+    $('view-rec').hidden = which !== 'rec';
+    $('tab-gen').classList.toggle('on', which === 'gen');
+    $('tab-rec').classList.toggle('on', which === 'rec');
+  }
+  $('tab-gen').onclick = function () { show('gen'); };
+  $('tab-rec').onclick = function () { show('rec'); };
+
+  function loadChapters(subject) {
+    if (chaptersLoaded[subject]) { renderChapters(chaptersLoaded[subject]); return; }
+    $('chapters').innerHTML = '<p class="muted">加载知识点中……</p>';
+    P.loadData(subject).then(function (d) {
+      curGraph = d.graph;
+      chaptersLoaded[subject] = P.buildChapters(d.graph);
+      renderChapters(chaptersLoaded[subject]);
+    }).catch(function (e) { $('chapters').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function renderChapters(vols) {
+    var box = $('chapters'); box.innerHTML = '';
+    vols.forEach(function (v, i) {
+      var det = document.createElement('details');
+      var sum = document.createElement('summary');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = false; cb.className = 'vol-cb'; cb.dataset.vol = String(i);
+      sum.appendChild(cb);
+      sum.appendChild(document.createTextNode(' ' + esc(v.volume + ' ' + v.label) + '（' + v.topics.length + '）'));
+      det.appendChild(sum);
+      v.topics.forEach(function (t) {
+        var row = document.createElement('div'); row.className = 'topic';
+        var c = document.createElement('input'); c.type = 'checkbox'; c.className = 'topic-cb'; c.dataset.vol = String(i); c.value = t.id;
+        row.appendChild(c);
+        var nm = document.createElement('span'); nm.textContent = t.name; row.appendChild(nm);
+        if (t.section) { var se = document.createElement('small'); se.textContent = t.section; row.appendChild(se); }
+        det.appendChild(row);
+      });
+      cb.onchange = function () {
+        det.querySelectorAll('.topic-cb').forEach(function (x) { x.checked = cb.checked; });
+        updateSelected();
+      };
+      det.querySelectorAll('.topic-cb').forEach(function (x) { x.onchange = updateSelected; });
+      box.appendChild(det);
+    });
+    updateSelected();
+  }
+  function selectedIds() {
+    return Array.prototype.slice.call($('chapters').querySelectorAll('.topic-cb:checked')).map(function (x) { return x.value; });
+  }
+  function updateSelected() { $('selected').textContent = '已选 ' + selectedIds().length + ' 个知识点'; }
+  $('btn-all').onclick = function () { $('chapters').querySelectorAll('.topic-cb').forEach(function (x) { x.checked = true; }); updateSelected(); };
+  $('btn-none').onclick = function () { $('chapters').querySelectorAll('.topic-cb').forEach(function (x) { x.checked = false; }); updateSelected(); };
+  $('subject').onchange = function () { P.setPerTopic($('per').value); loadChapters(activeSubject()); };
+  $('per').onchange = function () { P.setPerTopic($('per').value); };
+
+  $('btn-gen').onclick = function () {
+    P.setPerTopic($('per').value);
+    var ids = selectedIds();
+    if (!ids.length) { alert('请先勾选章节 / 知识点'); return; }
+    var label = activeSubject() + ' 章节试卷';
+    P.readLiveDataCommit().then(function (dc) {
+      curPaper = P.pickPaper(curGraph, {
+        subject: activeSubject(), targets: ids, perTopic: $('per').value, mode: $('mode').value,
+        seed: $('seed').value.trim() || undefined, dataCommit: dc, label: label,
+        chapters: Array.prototype.slice.call($('chapters').querySelectorAll('details > summary')).map(function (s) { return s.textContent.trim(); })
+      });
+      renderPaper(curPaper);
+    }).catch(function (e) { alert('生成失败：' + e.message); });
+  };
+
+  function renderPaper(paper) {
+    $('paper-box').hidden = false;
+    $('paper-no').textContent = '共 ' + paper.questions.length + ' 题 · 种子 ' + paper.seed.slice(0, 8);
+    var box = $('paper'); box.innerHTML = '';
+    paper.questions.forEach(function (q, i) {
+      var d = document.createElement('div'); d.className = 'paper-q';
+      d.innerHTML = '<div class="no">第 ' + (i + 1) + ' 题 · ' + esc(q.qid) + ' · ' + esc(q.topicName) + '</div>' +
+        '<div class="stem">' + esc(q.prompt) + '</div>' +
+        (q.choices ? q.choices.map(function (c) { return '<div class="opt">' + esc(c.key) + '. ' + esc(c.text) + '</div>'; }).join('') : '');
+      box.appendChild(d);
+    });
+    box.scrollIntoView({ behavior: 'smooth' });
+  }
+  $('btn-json').onclick = function () {
+    if (!curPaper) return;
+    P.download('cnmath-paper-' + curPaper.subject + '-' + curPaper.seed.slice(0, 8) + '.json', JSON.stringify(curPaper, null, 2));
+  };
+  $('btn-print').onclick = function () { window.print(); };
+  $('btn-rec-jump').onclick = function () { show('rec'); window.scrollTo(0, 0); };
+
+  // 回录
+  $('file').onchange = function (e) {
+    var f = e.target.files[0]; if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () { loadPaperText(String(reader.result)); };
+    reader.readAsText(f);
+  };
+  function loadPaperText(text) {
+    var paper;
+    try { paper = JSON.parse(text); } catch (err) { $('rec-msg').innerHTML = '<div class="err">JSON 解析失败：' + esc(err.message) + '</div>'; return; }
+    P.loadData($('rec-subject').value).then(function (d) {
+      var errors = P.validatePaper(d.graph, paper, ''); // 数据 commit 由下方异步补校
+      if (errors.length) { $('rec-msg').innerHTML = '<div class="err">' + errors.map(esc).join('<br>') + '</div>'; return; }
+      return P.readLiveDataCommit().then(function (dc) {
+        var errs2 = P.validatePaper(d.graph, paper, dc);
+        if (errs2.length) { $('rec-msg').innerHTML = '<div class="err">' + errs2.map(esc).join('<br>') + '</div>'; return; }
+        curPaper = paper; curGraph = d.graph;
+        $('rec-subject').value = paper.subject || $('rec-subject').value;
+        renderRecordTable(paper);
+        $('rec-msg').innerHTML = '<div class="ok">试卷已载入：' + paper.questions.length + ' 题，数据版本 ' + esc((paper.dataCommit || '').slice(0, 8)) + '。请逐题勾选结果。</div>';
+      });
+    }).catch(function (e) { $('rec-msg').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
+  }
+  function renderRecordTable(paper, prefill) {
+    var tb = $('rec-rows'); tb.innerHTML = '';
+    paper.questions.forEach(function (q, i) {
+      var tr = document.createElement('tr');
+      var v = prefill && prefill[q.qid];
+      var td0 = document.createElement('td'); td0.textContent = String(i + 1);
+      var td1 = document.createElement('td'); td1.textContent = q.qid + ' · ' + (q.topicName || q.topicId);
+      var td2 = document.createElement('td'); td2.textContent = (q.prompt || '').slice(0, 90);
+      var td3 = document.createElement('td');
+      var wrap = document.createElement('div'); wrap.className = 'pick';
+      [['correct', '对'], ['wrong', '错'], ['skip', '不会']].forEach(function (pair) {
+        var lab = document.createElement('label');
+        var rb = document.createElement('input'); rb.type = 'radio'; rb.name = 'r-' + q.qid; rb.value = pair[0];
+        rb.checked = v === pair[0];
+        lab.appendChild(rb); lab.appendChild(document.createTextNode(pair[1]));
+        wrap.appendChild(lab);
+      });
+      td3.appendChild(wrap);
+      tr.appendChild(td0); tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+      tb.appendChild(tr);
+    });
+    $('rec-table-box').hidden = false;
+  }
+  function collectResults() {
+    var r = {};
+    (curPaper.questions || []).forEach(function (q) {
+      var sel = document.querySelector('input[name="r-' + q.qid + '"]:checked');
+      if (sel) r[q.qid] = sel.value;
+    });
+    return r;
+  }
+  $('btn-result-file').onclick = function () {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = function (e) {
+      var f = e.target.files[0]; if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var d = JSON.parse(String(reader.result));
+          if (!curPaper) { $('rec-msg').innerHTML = '<div class="err">请先载入试卷 JSON</div>'; return; }
+          renderRecordTable(curPaper, d.results || d);
+          $('rec-msg').innerHTML = '<div class="ok">已填入结果，请核对后点「生成诊断报告」。</div>';
+        } catch (err) { $('rec-msg').innerHTML = '<div class="err">结果 JSON 解析失败：' + esc(err.message) + '</div>'; }
+      };
+      reader.readAsText(f);
+    };
+    inp.click();
+  };
+  $('btn-export-result').onclick = function () {
+    if (!curPaper) return;
+    P.download('cnmath-result-' + curPaper.subject + '.json', JSON.stringify({
+      schema: 'cnmath-result-v1', paperSeed: curPaper.seed, subject: curPaper.subject, results: collectResults()
+    }, null, 2));
+  };
+  $('btn-apply').onclick = function () {
+    if (!curPaper || !curGraph) return;
+    var subject = $('rec-subject').value;
+    var results = collectResults();
+    var missed = curPaper.questions.filter(function (q) { return !results[q.qid]; }).length;
+    if (missed && !confirm('还有 ' + missed + ' 题没勾选（将按「不会」处理）。继续？')) return;
+    try {
+      var session = P.replayResults(curGraph, curPaper, results);
+      P.recordWrong(subject, curPaper, results);
+      if (!P.writeSession(subject, curPaper, session)) { alert('浏览器不允许保存数据，无法回录。'); return; }
+      location.href = '../diagnose/?from=paper&subject=' + encodeURIComponent(subject);
+    } catch (e) { $('rec-msg').innerHTML = '<div class="err">回录失败：' + esc(e.message) + '</div>'; }
+  };
+
+  var st = P.getSettings(); $('per').value = String(st.perTopic);
+  loadChapters(activeSubject());
+})();
+</script>
+</body>
+</html>

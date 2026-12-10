@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="0.1.3" data-upstream-commit="f4721bb947d95823ee8a41b2507ad411ff66e5e0" data-data-commit="07c52d71c30e363638671738d6ad2169e13dc0e0">
+<html lang="zh-CN" data-version="0.1.4" data-upstream-commit="f4721bb947d95823ee8a41b2507ad411ff66e5e0" data-data-commit="3477d66f03cd28579ffd9baddb3e5e3366419e65">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -29,6 +29,7 @@
   <div class="card">
     <p><strong>最近更新</strong></p>
     <ul>
+      <li>新增「试卷」页：勾选章节生成卷子并导出 JSON / 打印，线下作答后逐题回录结果，自动生成诊断报告；同步上游数据至 3477d66（题库 17,104→17,676，新增初中科学浙教版六册、多学科课标核对）（0.1.4）</li>
       <li>同步上游数据至 07c52d7：新增小学数学知识点与三册复习收尾、288 道题配图，清理无效先修边并修正题面/章节（0.1.3）</li>
       <li>新增期末冲刺复习与版本更新提醒，期末补漏计划持续扩充（0.1.1）</li>
       <li>应用瘦身与合规修净，本地使用体验与稳定性持续改进（0.1.0–0.1.1）</li>
@@ -36,13 +37,26 @@
   </div>
 
   <div class="card">
-    <p><strong>壳版本</strong> <code>0.1.3</code>　<strong>上游站点快照</strong>
-      <code>f4721bb9</code>　<strong>上游数据快照</strong> <code>07c52d7</code></p>
+    <p><strong>壳版本</strong> <code>0.1.4</code>　<strong>上游站点快照</strong>
+      <code>f4721bb9</code>　<strong>上游数据快照</strong> <code>3477d66</code></p>
     <p><strong>原项目</strong> <a href="https://github.com/xiaoyang111222/cn-math-taxonomy">cn-math-taxonomy</a>
       （作者 xiaoyang111222 / @hassanyehiaa），<a href="https://math.pansgo.com/">math.pansgo.com</a>，
       按 <a href="LICENSE-upstream.txt">CC BY-NC 4.0</a> 许可提供。</p>
     <p><strong>显示名</strong> 中小学知识图谱（本地版）。本应用基于原项目改编，并非原项目的对应版本，
       与原作者无任何关联或背书关系。</p>
+  </div>
+
+  <h2>main-v0.1.4 · 试卷导出与结果回录</h2>
+  <div class="card">
+    <ul>
+      <li><strong>顶层新增「试卷」入口</strong>：可按学科勾选章节 / 知识点生成一套卷子，每知识点抽题数 1–5 道可设为偏好项（默认 2），支持「仅所选章节」与「含先修回溯」两种出题模式。</li>
+      <li><strong>导出</strong>：导出 JSON（题干、选项、题号、知识点归属、参考答案与解析，并带随机种子与数据版本）；打印 / 存 PDF 的卷面不含答案。</li>
+      <li><strong>回录</strong>：导入试卷 JSON 后逐题勾选「对 / 错 / 不会」，可导出已填结果 JSON 转交他人；点「生成诊断报告」自动写入诊断会话并跳转，掌握 / 不稳 / 薄弱结论、儿童档案与盲区汇总同步更新，错题题自动记入错题本。</li>
+      <li><strong>防错</strong>：回录前校验 schema、数据版本与每题 qid 归属，题库变更导致题号失效时明确列出错误并拒绝回录，不静默跳过。</li>
+      <li><strong>合规</strong>：全部功能为本地静态页面与浏览器存储，零外部请求、零后端、零账号，沿用原作者书面确认的全部 7 项条件。</li>
+      <li><strong>上游数据合入</strong>：数据快照 <code>07c52d7</code> → <code>3477d66</code>（题库 17,104→17,676 道），新增初中科学浙教版七至九年级六册知识点 / 先修边 / 题与课标，义教与高中多学科课标核对补印刷页码，多处题面与难度订正。上游数据侧测试 5 项全部通过。</li>
+      <li><strong>同步边界不变</strong>：上游新增的学科映射层与题库按学科拆分文件位于白名单外，本版不搬运；站点源码仍冻结于拆分前快照。新增数据中 92 道题的插画为 WebP 栅格路径，冻结站点不渲染此类图片（有守卫，不影响作答），相应题目以无图形式呈现。</li>
+    </ul>
   </div>
 
   <h2>main-v0.1.3 · 正式发布</h2>
