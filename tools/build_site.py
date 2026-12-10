@@ -9,6 +9,7 @@
 用法：python tools/build_site.py --upstream DIR --root ROOT [--build-id ID] [--stats-config FILE]
 """
 import argparse
+import hashlib
 import re
 import shutil
 import sys
@@ -281,9 +282,13 @@ def main():
     need(fb_src.is_file(), 'overlay/assets/feedback-sdk.js 缺失（反馈接入）')
     if fb_src.is_file():
         shutil.copy2(fb_src, out / 'assets/feedback-sdk.js')
+    # 静态 JS 走 max-age=3600，改了内容浏览器也拿不到新版（升级后仍跑缓存里的旧文件）。
+    # 给 URL 挂内容指纹改缓存键：文件一变指纹就变，升级后必然重新拉取。
+    # check_refs 解析前会剥掉 ?query，CGI 也按 REQUEST_URI 去 query 找文件，两边都安全。
+    fb_hash = hashlib.sha256(fb_src.read_bytes()).hexdigest()[:8]
     fb_pages = HTML_PAGES + ['paper/index.html']
     fb_tag = ('<!-- feedback-sdk -->\n'
-              '<script src="{p}assets/feedback-sdk.js"\n'
+              '<script src="{p}assets/feedback-sdk.js?v=' + fb_hash + '"\n'
               '        data-endpoint="https://issue.imin.cc"\n'
               '        data-plugin="cn-math-taxonomy"\n'
               '        data-version="{v}"\n'

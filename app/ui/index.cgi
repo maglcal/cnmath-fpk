@@ -52,8 +52,8 @@ fi
 
 case "${TARGET##*.}" in
   html|htm)      mime="text/html; charset=utf-8";            cache="no-cache" ;;
-  css)           mime="text/css; charset=utf-8";             cache="public, max-age=3600" ;;
-  js|mjs)        mime="application/javascript; charset=utf-8"; cache="public, max-age=3600" ;;
+  css)           mime="text/css; charset=utf-8";             cache="no-cache" ;;
+  js|mjs)        mime="application/javascript; charset=utf-8"; cache="no-cache" ;;
   json)          mime="application/json; charset=utf-8";     cache="public, max-age=3600" ;;
   webmanifest)   mime="application/manifest+json";           cache="public, max-age=3600" ;;
   txt|md)        mime="text/plain; charset=utf-8";           cache="public, max-age=3600" ;;
