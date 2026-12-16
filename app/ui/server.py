@@ -349,8 +349,19 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             self._send(400, "text/plain; charset=utf-8", "400 Bad Request")
             return
-        if path == PREFIX or path.startswith(PREFIX + "/"):
-            sub = path[len(PREFIX):] or "/"
+        if path == PREFIX:
+            # 入口地址不带尾斜杠时必须 301 到带斜杠版本：否则页面内相对路径
+            # （assets/site.css 等）会解析成 /app/assets/...，样式与脚本全部 404。
+            if method in ("GET", "HEAD"):
+                q = urlsplit(self.path).query
+                loc = PREFIX + "/" + (("?" + q) if q else "")
+                self._send(301, "text/plain; charset=utf-8", "Moved Permanently",
+                           extra_headers={"Location": loc})
+            else:
+                self._api_error(405, "method_not_allowed", "不支持的请求方法。")
+            return
+        if path.startswith(PREFIX + "/"):
+            sub = path[len(PREFIX):]
         else:
             sub = path
         try:

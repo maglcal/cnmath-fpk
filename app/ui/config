@@ -7,7 +7,7 @@
       "protocol": "",
       "gatewayPrefix": "/app/cn-math-taxonomy",
       "gatewaySocket": "app.sock",
-      "url": "/app/cn-math-taxonomy",
+      "url": "/app/cn-math-taxonomy/",
       "allUsers": true,
       "control": {
         "accessPerm": "readonly"

@@ -155,6 +155,11 @@ def main():
         check(st == 200 and b"var x=1;" in b and "javascript" in rh.get("content-type", ""), "网关前缀静态 JS 200")
         st, rh, b = raw(sock, "GET", PREFIX + "/children")
         check(st == 301 and rh.get("location", "").startswith(PREFIX + "/children/"), "目录无斜杠 301")
+        st, rh, b = raw(sock, "GET", PREFIX)
+        check(st == 301 and rh.get("location") == PREFIX + "/",
+              "入口无尾斜杠 301 补斜杠（否则相对资源解析到 /app/assets 404）")
+        st, rh, b = raw(sock, "GET", PREFIX + "?from=home")
+        check(st == 301 and rh.get("location") == PREFIX + "/?from=home", "入口 301 保留查询串")
         st, rh, b = raw(sock, "GET", PREFIX + "/children/")
         check(st == 200 and b == b"children", "子目录 index.html 200")
         st, rh, b = raw(sock, "GET", PREFIX + "/../server.py")

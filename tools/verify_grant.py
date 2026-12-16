@@ -380,7 +380,8 @@ def check_storage_auth(root, www):
     need(entry.get('gatewayPrefix') == '/app/cn-math-taxonomy',
          '入口未配置统一网关 gatewayPrefix=/app/cn-math-taxonomy')
     need(entry.get('gatewaySocket') == 'app.sock', '入口未配置 gatewaySocket=app.sock')
-    need(entry.get('url') == '/app/cn-math-taxonomy', '入口 url 未迁至 /app/cn-math-taxonomy')
+    need(entry.get('url') == '/app/cn-math-taxonomy/',
+         '入口 url 未迁至 /app/cn-math-taxonomy/（须带尾斜杠，保证页面相对资源正确解析）')
 
     sp = root / 'app/ui/server.py'
     need(sp.is_file(), '缺失本机档案服务 app/ui/server.py')
