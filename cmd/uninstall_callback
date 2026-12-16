@@ -1,7 +1,24 @@
 #!/bin/bash
-# 卸载后：浏览器本地数据由用户自行管理，应用不写 NAS 用户目录。
+# 卸载后：删除应用落盘的全部档案文件与运行文件，不留副本。
+# 按原作者 2026-12-16 附加条件：开关关闭或卸载时不留已落盘的档案副本。
+APP_NAME="${TRIM_APPNAME:-cn-math-taxonomy}"
+APPDEST="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
+DATADIR="${TRIM_PKGVAR:-/var/apps/${APP_NAME}/var}"
+ARCHIVE_DIR="${DATADIR}/archive"
+
+if [ -d "${ARCHIVE_DIR}" ] && [ ! -L "${ARCHIVE_DIR}" ]; then
+  # 只清本应用档案子目录内的文件：正式档案与原子写入残留临时文件
+  find "${ARCHIVE_DIR}" -maxdepth 1 -type f \
+    \( -name 'children-*.json' -o -name '.children-*.json.tmp.*' \) \
+    -delete 2>/dev/null || true
+  rmdir "${ARCHIVE_DIR}" 2>/dev/null || true
+fi
+rm -f "${DATADIR}/app.pid" "${DATADIR}/app.log" 2>/dev/null || true
+rm -f "${APPDEST}/app.sock" 2>/dev/null || true
+unset ARCHIVE_DIR
+
 # 清理安装期在应用目录根补的 ui/www 符号链接（只删链接本身，不动真实目录）。
-APP_DIR="/var/apps/${TRIM_APPNAME:-cn-math-taxonomy}"
+APP_DIR="/var/apps/${APP_NAME}"
 for _lnk in ui www; do
   if [ -L "${APP_DIR}/${_lnk}" ]; then
     rm -f "${APP_DIR}/${_lnk}" 2>/dev/null || true

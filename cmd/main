@@ -1,9 +1,119 @@
 #!/bin/bash
-# 静态应用：无常驻进程、无端口。ctl_stop=false 已在 manifest 隐藏启停控制。
-# status 恒返回 0 表示入口可用，遵循官方框架页的最小静态应用模板。
+# 本机档案服务生命周期：start / stop / status / restart。
+# 服务只监听 ${TRIM_APPDEST}/app.sock（飞牛统一网关转发的 Unix Socket），
+# 不开放任何 TCP 端口；默认不读写档案，仅用户在档案页主动开启后前端才调用。
+set -u
+
+export PATH="/var/apps/python312/target/bin:$PATH"
+
+APP_NAME="${TRIM_APPNAME:-cn-math-taxonomy}"
+APPDEST="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
+DATADIR="${TRIM_PKGVAR:-/var/apps/${APP_NAME}/var}"
+LOG_FILE="${DATADIR}/app.log"
+PID_FILE="${DATADIR}/app.pid"
+SOCKET_PATH="${APPDEST}/app.sock"
+WWW_DIR="${APPDEST}/www"
+SERVER="${APPDEST}/ui/server.py"
+GATEWAY_PREFIX="/app/cn-math-taxonomy"
+
+PY="/var/apps/python312/target/bin/python3"
+if [ ! -x "${PY}" ]; then
+  PY="$(command -v python3 2>/dev/null || true)"
+fi
+
+log_msg() {
+  echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "$LOG_FILE" 2>/dev/null || true
+}
+
+fail_msg() {
+  log_msg "$1"
+  printf '%s\n' "$1" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true
+}
+
+check_process() {
+  local pid="$1"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+status_app() {
+  if [ -f "$PID_FILE" ]; then
+    local pid
+    pid="$(head -n 1 "$PID_FILE" 2>/dev/null | tr -d '[:space:]')"
+    if check_process "$pid" && [ -S "$SOCKET_PATH" ]; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+start_app() {
+  if status_app; then
+    return 0
+  fi
+  if [ -z "${PY}" ] || [ ! -f "${SERVER}" ]; then
+    fail_msg "启动失败：缺少 Python 运行时或服务脚本（${SERVER}）。"
+    return 1
+  fi
+  mkdir -p "$DATADIR" 2>/dev/null || true
+  rm -f "$PID_FILE" "$SOCKET_PATH" 2>/dev/null || true
+  log_msg "Starting cn-math-taxonomy local archive service..."
+  WWW_DIR="$WWW_DIR" SOCKET_PATH="$SOCKET_PATH" DATA_DIR="$DATADIR" GATEWAY_PREFIX="$GATEWAY_PREFIX" \
+    "$PY" "$SERVER" >> "$LOG_FILE" 2>&1 &
+  echo "$!" > "$PID_FILE"
+
+  local count=0
+  while [ "$count" -lt 50 ]; do
+    if status_app; then
+      return 0
+    fi
+    sleep 0.1
+    count=$((count + 1))
+  done
+  fail_msg "启动失败：本机档案服务未能在 5 秒内就绪，请查看 ${LOG_FILE}。"
+  return 1
+}
+
+stop_app() {
+  log_msg "Stopping cn-math-taxonomy local archive service..."
+  if [ -f "$PID_FILE" ]; then
+    local pid
+    pid="$(head -n 1 "$PID_FILE" 2>/dev/null | tr -d '[:space:]')"
+    if check_process "$pid"; then
+      kill -TERM "$pid" 2>/dev/null || true
+      local count=0
+      while check_process "$pid" && [ "$count" -lt 30 ]; do
+        sleep 0.1
+        count=$((count + 1))
+      done
+      if check_process "$pid"; then
+        kill -KILL "$pid" 2>/dev/null || true
+      fi
+    fi
+    rm -f "$PID_FILE" 2>/dev/null || true
+  fi
+  rm -f "$SOCKET_PATH" 2>/dev/null || true
+  return 0
+}
+
 case "${1:-}" in
-  start) exit 0 ;;
-  stop)  exit 0 ;;
-  status) exit 0 ;;
-  *) printf '%s\n' "未知运行控制指令：${1:-}" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true; exit 1 ;;
+  start)
+    start_app
+    ;;
+  stop)
+    stop_app
+    ;;
+  restart)
+    stop_app
+    start_app
+    ;;
+  status)
+    if status_app; then
+      exit 0
+    fi
+    exit 3
+    ;;
+  *)
+    fail_msg "未知运行控制指令：${1:-}"
+    exit 1
+    ;;
 esac

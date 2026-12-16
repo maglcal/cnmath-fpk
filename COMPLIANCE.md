@@ -48,6 +48,12 @@
 
 **2026-11-16 · 统计开启入口扩展（知会留档）**：应维护者要求，统计开启入口由「仅关于页」扩展为「安装向导选择 + 关于页开关」双入口（安装向导默认选项仍为「不开启」）。经核对，统计**契约未变**：默认关闭（出厂 `INSTALL_DEFAULT=false`、向导默认不开启）、仍仅 install/open/update 三类匿名事件、采集字段与上报目的地不变——不属于上表须重新确认的变化（默认态/事件类型/上报目标/采集字段均未变）。为稳妥起见，仍应向原作者发一封简短知会信存档，避免「统计方式变化」的解释分歧。
 
+
+
+**2026-12-16 · 形态变化获书面同意（NAS 本地档案存储）**：负责人去信 `NOTICE-TO-AUTHOR-SERVER-STORAGE.md` 请求按条件 5 确认；原作者回信**同意**新增「可选开启的本机常驻服务 + NAS 本地档案存储」，范围限于：孩子档案 + 诊断记录、默认关闭、只写应用数据目录（`TRIM_PKGVAR`）、不出网、不做自有账号、永久免费无广告无内购，条件 1–7 继续全部适用；并附 4 项附加条件（按 NAS 用户隔离 + 最小权限 + 关闭/卸载可删除不留残留；`X-Trim-Userid` 仅信任统一网关转发、不接受其他来源身份头、不开 TCP 端口；扩大落盘范围须另行来信确认；发现泄露/越权风险先停用并告知）。全文与逐条工程落点见 `AUTHORIZATION-GRANTED-SERVER-STORAGE.md`。
+
+本次改动同时将访问入口从官方已移除的 `index.cgi` 方案迁至统一网关（`gatewayPrefix=/app/cn-math-taxonomy`、`gatewaySocket=app.sock`），manifest/README/关于页中「纯静态、零后端、零端口、零常驻进程」等表述须同步改写为「默认关闭的可选本机档案存储服务（仅 Unix Socket，无 TCP 端口）」。**未授权**：`data-share` 目录落盘、错题本/盲区/冲刺计划等其它数据落盘、任何出网或自有账号。
+
 ### 条件 6 · 不冒名提供支持
 - 关于页与向导写明：本应用由第三方改编者维护，原项目与原作者不提供任何支持、服务或承诺。
 - 使用问题不得引导至原作者；数据与题目问题引导到上游仓库 Issue。
@@ -89,3 +95,9 @@
   不入库）→ `bash build.sh --stats-config <该文件>` 重构建。统计仍默认关闭，用户须在关于页
   主动开启后才上报；未开启 = 零请求。
   盐永不更换；查询看板的 Bearer Token 绝不写进前端。
+
+**2026-12-16 · 实现落位（0.1.4 测试版工作树，未打包）**：
+- 服务 `app/ui/server.py`：仅 `UnixStreamServer` 监听 `${TRIM_APPDEST}/app.sock`（socket 0600），无 TCP 监听；只认 `X-Trim-Userid`（缺失/非法/重复头一律 401，不读其他身份头）；落盘 `TRIM_PKGVAR/archive/children-<uid>.json`（目录 0700、文件 0600、临时文件 + fsync + `os.replace` 原子写）；API 仅 `GET/PUT/DELETE /api/children`，写操作校验 `X-CNM-Request` 与同源 `Origin`，请求体拒绝多余字段与原型污染键，单档 10 MB 上限；服务不写数据目录外位置、不出网。
+- 前端 `overlay/assets/children-sync.js`：默认关闭（localStorage `cnmChildren.server.v1='1'` 才发请求）；开启后仅通过相对路径 `/api/children` 同步「孩子档案 + 诊断记录」，复用既有合并语义；档案页提供开关与「删除 NAS 上的档案副本」入口，关闭开关时提示是否同时删除，删除会同时关闭同步。
+- 生命周期：`cmd/main` 变为 start/stop/status/restart；`cmd/uninstall_init` 停服务；`cmd/uninstall_callback` 清 `archive/` 下档案与临时文件、pid、日志、socket。入口配置迁至统一网关 `/app/cn-math-taxonomy` + `app.sock`；manifest 增加 `install_dep_apps=python312`，移除「零后端零常驻进程」旧文案；`wizard/install`、`ABOUT-NAS.html`、`CHANGES.html`、`README.md` 与 `tools/verify_grant.py` 同步更新。
+- 验证：`tools/test_server.py` 在飞牛 NAS（Linux）43 项全过（身份/隔离/权限/冲突/超限/删除/穿越等）；`tools/main` 生命周期脚本在 NAS 临时目录实测 start/status/stop 与 uninstall 清理通过；Node 模拟浏览器同步层 13 项通过（关闭零请求、开启上传、合并拉取、变更推送、409 冲突合并重试、关闭后零请求）；`bash build.sh --test` 合规闸门 `RESULT=PASS`。真机网关联调待出测试包安装后验证（打包需用户明确同意）。

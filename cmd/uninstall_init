@@ -1,2 +1,24 @@
 #!/bin/bash
-# 卸载前：无进程可停、无端口可释放、无数据目录需清理。exit 0
+# 卸载前：停止本机档案服务（只监听 Unix Socket，不开放 TCP 端口）。
+APP_NAME="${TRIM_APPNAME:-cn-math-taxonomy}"
+APPDEST="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
+DATADIR="${TRIM_PKGVAR:-/var/apps/${APP_NAME}/var}"
+PID_FILE="${DATADIR}/app.pid"
+
+if [ -f "$PID_FILE" ]; then
+  pid="$(head -n 1 "$PID_FILE" 2>/dev/null | tr -d '[:space:]')"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    kill -TERM "$pid" 2>/dev/null || true
+    count=0
+    while kill -0 "$pid" 2>/dev/null && [ "$count" -lt 30 ]; do
+      sleep 0.1
+      count=$((count + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  fi
+  rm -f "$PID_FILE" 2>/dev/null || true
+fi
+rm -f "${APPDEST}/app.sock" 2>/dev/null || true
+exit 0

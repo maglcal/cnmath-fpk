@@ -260,6 +260,40 @@ def main():
     shutil.copy2(overlay / 'paper/index.html', out / 'paper/index.html')
     shutil.copy2(overlay / 'assets/paper-tools.js', out / 'assets/paper-tools.js')
 
+    # 7.1.1 孩子档案同步层（0.1.4 测试版新增，可选开启的 NAS 本地档案存储）：
+    #      复制脚本并在每个加载 children.js 的页面紧随其后注入，保证：
+    #      ① 未开启开关时脚本零请求；② 已开启时先合并服务器档案，再让页面脚本渲染。
+    cs_src = overlay / 'assets/children-sync.js'
+    need(cs_src.is_file(), 'overlay/assets/children-sync.js 缺失（可选 NAS 本地档案存储）')
+    if cs_src.is_file():
+        shutil.copy2(cs_src, out / 'assets/children-sync.js')
+        cs_hash = hashlib.sha256(cs_src.read_bytes()).hexdigest()[:8]
+        child_pages = HTML_PAGES + ['paper/index.html']
+        for rel in child_pages:
+            p = out / rel
+            if not p.is_file():
+                continue
+            t = p.read_text(encoding='utf-8')
+            if 'assets/children.js' not in t:
+                continue
+            prefix = '' if '/' not in rel else '../'
+            t = patch(t, r'(<script src="(?:\.\./)?assets/children\.js"></script>)',
+                      '\\1\n<script src="' + prefix + 'assets/children-sync.js?v=' + cs_hash + '"></script>',
+                      rel + ' 档案同步层', 1)
+            p.write_text(t, encoding='utf-8', newline='\n')
+
+    # 7.1.2 档案页底部说明同步改为「默认浏览器本地 + 可选 NAS 本地副本」。
+    ck = out / 'children/index.html'
+    if ck.is_file():
+        t = ck.read_text(encoding='utf-8')
+        old_note = ('<p class="muted small kid-note">档案和诊断记录保存在当前浏览器中，不上传，也没有账号。'
+                    '清除浏览器数据或更换设备前，请先导出备份，再在新浏览器中导入。</p>')
+        new_note = ('<p class="muted small kid-note">档案和诊断记录默认保存在当前浏览器中，不上传，也没有账号；'
+                    '可在上方主动开启「保存到 NAS 本地」，按当前飞牛账号保存一份副本到 NAS 应用数据目录，'
+                    '未开启时不会向服务器读写。清除浏览器数据或更换设备前，建议先导出备份。</p>')
+        t = patch(t, re.escape(old_note), lambda m: new_note, 'children 底部说明', 1)
+        ck.write_text(t, encoding='utf-8', newline='\n')
+
     # 7.2 顶层导航注入「试卷」入口：锚点用全站统一的「关于」外链（7 页逐字一致），
     #     在其前面插一条本地链接。命中 1 次，FAIL-LOUD。paper/index.html 自带导航不注入。
     nav_anchor = r'(<a class="nav-link" href="https://github\.com/xiaoyang111222/cn-math-taxonomy")'

@@ -4,9 +4,10 @@
       "title": "中小学知识图谱（本地版）",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
-      "protocol": "http",
-      "port": "",
-      "url": "/cgi/ThirdParty/cn-math-taxonomy/index.cgi/",
+      "protocol": "",
+      "gatewayPrefix": "/app/cn-math-taxonomy",
+      "gatewaySocket": "app.sock",
+      "url": "/app/cn-math-taxonomy",
       "allUsers": true,
       "control": {
         "accessPerm": "readonly"

@@ -23,7 +23,7 @@ _cands=()
 [ -n "${TRIM_APPDEST:-}" ] && _cands+=("${TRIM_APPDEST}" "${TRIM_APPDEST}/app")
 _cands+=("${SELF_DIR}/.." "${SELF_DIR}/../app")
 for _cand in "${_cands[@]}"; do
-  if [ -f "${_cand}/ui/index.cgi" ] && [ -f "${_cand}/www/index.html" ]; then
+  if [ -f "${_cand}/ui/server.py" ] && [ -f "${_cand}/www/index.html" ]; then
     APP_ROOT="$(cd "${_cand}" 2>/dev/null && pwd)"; break
   fi
 done
@@ -55,7 +55,7 @@ _layout_log="${TRIM_PKGVAR:-/tmp}/install-layout.log"
 unset _layout_log
 
 if [ -z "${APP_ROOT}" ]; then
-  echo "应用文件不完整：静态站点或 CGI 入口缺失，请重新安装。" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true
+  echo "应用文件不完整：本机服务入口或静态站点缺失，请重新安装。" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true
   exit 1
 fi
 

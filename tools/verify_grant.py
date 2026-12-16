@@ -365,6 +365,68 @@ def check_c7(root, www):
     notes.append('条件7 PASS：范围/失效/下架义务已写入 LICENSE 与合规文档')
 
 
+def check_storage_auth(root, www):
+    """2026-12-16 原作者同意书附加条件（NAS 本地档案存储）：
+    - 只监听统一网关注发的 Unix Socket，不开放 TCP 端口；
+    - 只信任 X-Trim-Userid，不接受其他来源身份头；
+    - 按 NAS 用户隔离 + 文件权限最小化 + 原子写；
+    - 关闭/卸载可删除且不留副本；落盘范围仅孩子档案与诊断记录。
+    """
+    try:
+        cfg = json.loads(text(root / 'app/ui/config'))
+        entry = list(cfg['.url'].values())[0]
+    except Exception:
+        entry = {}
+    need(entry.get('gatewayPrefix') == '/app/cn-math-taxonomy',
+         '入口未配置统一网关 gatewayPrefix=/app/cn-math-taxonomy')
+    need(entry.get('gatewaySocket') == 'app.sock', '入口未配置 gatewaySocket=app.sock')
+    need(entry.get('url') == '/app/cn-math-taxonomy', '入口 url 未迁至 /app/cn-math-taxonomy')
+
+    sp = root / 'app/ui/server.py'
+    need(sp.is_file(), '缺失本机档案服务 app/ui/server.py')
+    if sp.is_file():
+        s = text(sp)
+        need('UnixStreamServer' in s, '服务未使用 Unix Domain Socket 监听')
+        need(not re.search(r'AF_INET|HTTPServer|TCPServer\s*\(|0\.0\.0\.0|\[::\]', s),
+             '本机档案服务出现 TCP 监听相关实现，违反不开放 TCP 端口')
+        need('get_all("X-Trim-Userid")' in s, '服务未从统一网关请求头 X-Trim-Userid 取用户身份')
+        need('X-Trim-Username' not in s and 'X-Trim-Isadmin' not in s,
+             '服务读取了除 X-Trim-Userid 以外的网关身份头')
+        need('children-%s.json' in s, '服务未按用户 uid 分文件存放档案')
+        need('0o700' in s and '0o600' in s, '服务未落实最小权限（目录 0700 / 文件 0600）')
+        need('os.replace' in s and 'os.fsync' in s, '服务未使用原子写入')
+
+    m = root / 'cmd/main'
+    ms = text(m) if m.is_file() else ''
+    need('server.py' in ms and 'app.sock' in ms, 'cmd/main 未启动本机档案服务（app.sock）')
+    need(not re.search(r'\b(port|listen)\s*=\s*\d+', ms, re.I), 'cmd/main 出现 TCP 端口配置')
+
+    ui = root / 'cmd/uninstall_init'
+    uis = text(ui) if ui.is_file() else ''
+    need('app.pid' in uis and 'kill' in uis, '卸载前未停止本机档案服务')
+    uc = root / 'cmd/uninstall_callback'
+    ucs = text(uc) if uc.is_file() else ''
+    need('ARCHIVE_DIR' in ucs and 'children-' in ucs, '卸载后未清理已落盘档案文件（留残留副本）')
+
+    js = www / 'assets/children-sync.js'
+    need(js.is_file(), '产物缺少可选的档案同步层 children-sync.js')
+    if js.is_file():
+        j = text(js)
+        need("cnmChildren.server.v1" in j and 'function enabled()' in j,
+             '同步层未实现显式开启标记（默认关闭）')
+        need('https://' not in j and 'http://' not in j, '同步层不得引用外部地址')
+        need('fetch(API' in j, '同步层未限定调用同源相对 /api/children 接口')
+
+    desc = manifest_kv(root).get('desc', '')
+    need('零后端' not in desc and '零常驻进程' not in desc,
+         'manifest desc 仍宣称零后端/零常驻进程，与已获准形态不符')
+    need('默认关闭' in desc and 'Unix Socket' in desc,
+         'manifest desc 未说明可选本机档案存储默认关闭且仅 Unix Socket')
+    need('零后端、零端口' not in text(root / 'README.md'),
+         'README 仍宣称零后端零端口')
+    notes.append('2026-12-16 附加条件 PASS：Unix Socket 无 TCP 端口、仅信 X-Trim-Userid、按 uid 隔离 0600、删除/卸载清理、默认关闭')
+
+
 def check_lf(root, www):
     """全仓 LF（含无扩展名脚本），CRLF 会让 NAS 上的 bash 静默炸掉。
 
@@ -406,6 +468,7 @@ def main():
     check_c5(root, www)
     check_c6(root, www)
     check_c7(root, www)
+    check_storage_auth(root, www)
     check_lf(root, www)
 
     for n in notes:
