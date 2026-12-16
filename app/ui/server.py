@@ -317,7 +317,18 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin:
             host = self.headers.get("Host") or ""
-            if urlsplit(origin).netloc.lower() != host.lower():
+            try:
+                o = urlsplit(origin)
+                o_host = (o.hostname or "").lower()
+                h_host = (urlsplit("//" + host).hostname or "").lower()
+                # 飞牛统一网关转发到本机 Socket 时会把 Host 的端口去掉
+                # （浏览器 Origin 仍是 http://nas:5666，应用收到的 Host 是 nas），
+                # 因此只比对主机名；跨站仍因主机名不同被拒，加上自定义头需 CORS 预检。
+                ok = (o.scheme in ("http", "https")
+                      and bool(o_host) and bool(h_host) and o_host == h_host)
+            except Exception:
+                ok = False
+            if not ok:
                 raise ApiError(403, "forbidden", "跨站请求被拒绝。")
 
     # ---------- 入口分发 ----------

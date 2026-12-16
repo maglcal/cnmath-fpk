@@ -201,6 +201,11 @@ def main():
         st, rh, js, _ = api(sock, "PUT", extra_hdrs={"Origin": "http://evil.example"}, payload={"baseRevision": 0, **sample_payload()})
         check(st == 403, "跨站 Origin → 403")
         st, rh, b = raw(sock, "PUT", PREFIX + "/api/children",
+                        {"X-Trim-Userid": "1000", "X-CNM-Request": "children-sync",
+                         "Origin": "http://10.0.0.1:5666", "Content-Type": "application/json"},
+                        "{}", host="10.0.0.1")
+        check(st == 400, "网关剥掉 Host 端口后同源判定通过（Origin 带端口）→ 载荷校验 400 而非 403")
+        st, rh, b = raw(sock, "PUT", PREFIX + "/api/children",
                         {"X-Trim-Userid": "1000", "X-CNM-Request": "children-sync", "Content-Type": "text/plain"},
                         "{}")
         check(st == 415, "非 JSON Content-Type → 415")
