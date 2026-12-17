@@ -356,8 +356,8 @@ def main():
         wb.write_text(t, encoding='utf-8', newline='\n')
 
     # (e) 图示限宽：site.css 的 .q-figure svg 宽度跟容器走（上限 440px），在错题本里
-    #     题干图会撑到 440×334、选项图拉成大饼；三轮收窄后定格题干 190×140、选项 110×80
-    #     （试卷页 300×220/190×140 在本页显大，用户 2026-12-17 三次反馈后下调）。
+    #     题干图会撑到 440×334、选项图拉成大饼；多轮收窄后定格题干 190×140、
+    #     选项 100×60（用户 2026-12-17 逐轮指定，选项图 100×60 为用户点名尺寸）。
     wcss = out / 'wrongbook' / 'wrongbook.css'
     if wcss.is_file():
         t = wcss.read_text(encoding='utf-8')
@@ -366,7 +366,7 @@ def main():
                   '\n.wb-card > .q-figure { margin: 8px 0 4px; }'
                   '\n.wb-card > .q-figure svg { max-width: 190px; max-height: 140px; }'
                   '\n.wb-choices .q-figure { margin: 4px 0 4px; }'
-                  '\n.wb-choices .q-figure svg { max-width: 110px; max-height: 80px; }')
+                  '\n.wb-choices .q-figure svg { max-width: 100px; max-height: 60px; }')
         t = patch(t, re.escape(anchor_d), lambda m: code_d, 'wrongbook 图示样式', 1)
         wcss.write_text(t, encoding='utf-8', newline='\n')
 
