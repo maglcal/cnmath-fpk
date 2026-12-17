@@ -355,16 +355,18 @@ def main():
 
         wb.write_text(t, encoding='utf-8', newline='\n')
 
-    # (e) 选项图限宽：site.css 的 .q-figure svg 宽度跟容器走（上限 440px），
-    #     在错题本选项里会拉成大饼；限到 220×160，与试卷页选项图观感一致。
+    # (e) 图示限宽：site.css 的 .q-figure svg 宽度跟容器走（上限 440px），在错题本里
+    #     题干图会撑到 440×334、选项图拉成大饼；对齐试卷页观感（题干 300×220、选项 190×140）。
     wcss = out / 'wrongbook' / 'wrongbook.css'
     if wcss.is_file():
         t = wcss.read_text(encoding='utf-8')
         anchor_d = '.wb-choices li { margin: 3px 0; overflow-wrap: anywhere; }'
         code_d = (anchor_d +
+                  '\n.wb-card > .q-figure { margin: 8px 0 4px; }'
+                  '\n.wb-card > .q-figure svg { max-width: 300px; max-height: 220px; }'
                   '\n.wb-choices .q-figure { margin: 4px 0 4px; }'
-                  '\n.wb-choices .q-figure svg { max-width: 220px; max-height: 160px; }')
-        t = patch(t, re.escape(anchor_d), lambda m: code_d, 'wrongbook 选项图样式', 1)
+                  '\n.wb-choices .q-figure svg { max-width: 190px; max-height: 140px; }')
+        t = patch(t, re.escape(anchor_d), lambda m: code_d, 'wrongbook 图示样式', 1)
         wcss.write_text(t, encoding='utf-8', newline='\n')
 
     # 7. 覆盖层：纯本地事件钩子、统计适配、关于页、改动清单、许可全文
