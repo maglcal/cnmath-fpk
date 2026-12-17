@@ -10,6 +10,7 @@
 """
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import sys
@@ -146,6 +147,42 @@ def main():
         if s.is_file():
             shutil.copy2(s, out / 'data' / name)
 
+    # 3.5 图示索引 figures.json：错题本按 qid 取题干图 / 选项图。
+    #     错题快照刻意不存图（localStorage 单桶 300 条 × 最大 33KB 图必顶爆配额，
+    #     写失败连错题本身都记不进去），改在构建期从题库抽一份只含图的轻量索引，
+    #     错题本页懒加载。包内 questions.json 本就含这些图，这里只是给错题本
+    #     单开一条 3MB 级取图通道，不必为几张图拉 15MB 全题库。
+    qpath = out / 'data' / 'questions.json'
+    figs = {}
+    if qpath.is_file():
+        try:
+            bank = json.loads(qpath.read_text(encoding='utf-8'))
+            for q in (bank if isinstance(bank, list) else (bank.get('questions') or [])):
+                if not isinstance(q, dict) or not q.get('id'):
+                    continue
+                e = {}
+                if isinstance(q.get('figure'), str) and q['figure']:
+                    e['f'] = q['figure']
+                cf = {}
+                for ch in (q.get('choices') or []):
+                    if isinstance(ch, dict) and ch.get('figure') and ch.get('key') is not None:
+                        cf[str(ch['key'])] = ch['figure']
+                if cf:
+                    e['c'] = cf
+                if q.get('hideChoiceText'):
+                    e['h'] = 1
+                if e:
+                    figs[str(q['id'])] = e
+        except Exception as ex:
+            errors.append('figures.json 生成失败: %s' % ex)
+    need(figs, 'figures.json 生成为空（题库应含图题，题库结构变了？）')
+    if figs:
+        (out / 'data' / 'figures.json').write_text(
+            json.dumps(figs, ensure_ascii=False, separators=(',', ':')) + '\n',
+            encoding='utf-8', newline='\n')
+        print('[site] 图示索引 %d 题，%.2f MB' % (
+            len(figs), (out / 'data' / 'figures.json').stat().st_size / 1024 / 1024))
+
     # 4. 逐页裁剪 + 注入
     for rel in HTML_PAGES:
         p = out / rel
@@ -245,6 +282,90 @@ def main():
                   "\\1",
                   'diagnose 试卷回录恢复', 1)
         dj.write_text(t, encoding='utf-8', newline='\n')
+
+    # 5.6 错题本图示（2026-12-17）：错题快照只存文本不存图（见 3.5），页面在有错题时
+    #     懒加载 data/figures.json 按 qid 补图——题干图 + 选项图；hideChoiceText 的题
+    #     选项只显字母不显文字（与诊断页 / 试卷一致，防打印练习页泄答案）。
+    #     figureEl 白名单与诊断页 figureEl 逐字一致；三个 JS 锚点 + 一个样式锚点全 FAIL-LOUD。
+    wb = out / 'wrongbook' / 'wrongbook.js'
+    if wb.is_file():
+        t = wb.read_text(encoding='utf-8')
+
+        # (a) 图素渲染白名单 + 懒加载状态机（挂在 subjectName 之后，el() 已在其前定义）
+        anchor_a = "  function subjectName(key) { return SUBJECT_NAME[key] || key || '数学'; }"
+        code_a = anchor_a + r'''
+  var figs = null;      // null=未加载；{}=已加载（没有图或加载失败）
+  var figsBusy = false;
+  function figureEl(svg) {
+    if (typeof svg !== 'string' || svg.indexOf('<svg') !== 0) return null;
+    if (/<\s*script|foreignObject|<\s*image\b|https?:\/\//i.test(svg.replace('xmlns="http://www.w3.org/2000/svg"', ''))) return null;
+    var wrap = el('div', 'q-figure');
+    wrap.innerHTML = svg;
+    var node = wrap.querySelector('svg');
+    if (!node) return null;
+    node.setAttribute('role', 'img');
+    node.setAttribute('aria-hidden', 'true');
+    node.setAttribute('focusable', 'false');
+    return wrap;
+  }
+  function ensureFigs() {
+    if (figs || figsBusy) return;
+    figsBusy = true;
+    fetch('../data/figures.json')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (d) {
+        figsBusy = false;
+        figs = (d && typeof d === 'object') ? d : {};
+        render();
+      });
+  }'''
+        t = patch(t, re.escape(anchor_a), lambda m: code_a, 'wrongbook 图示索引', 1)
+
+        # (b) 题干图：题号/题干之后挂 .q-figure
+        anchor_b1 = ('    art.appendChild(head);\n'
+                     '\n'
+                     '    if (e.choices && e.choices.length) {')
+        code_b1 = ('    art.appendChild(head);\n'
+                   '\n'
+                   '    var fg = (figs && figs[e.qid]) || null;\n'
+                   '    var sfig = fg ? figureEl(fg.f) : null;\n'
+                   '    if (sfig) art.appendChild(sfig);\n'
+                   '\n'
+                   '    if (e.choices && e.choices.length) {')
+        t = patch(t, re.escape(anchor_b1), lambda m: code_b1, 'wrongbook 题干图', 1)
+
+        # (c) 选项图：hideChoiceText 的题选项只显字母（文字会直接泄答案）
+        anchor_b2 = ("      e.choices.forEach(function (c) { ul.appendChild(el('li', null, "
+                     "c.key + '. ' + c.text)); });")
+        code_b2 = ("      var hideT = !!(fg && fg.h);\n"
+                   "      e.choices.forEach(function (c) {\n"
+                   "        var li = el('li', null, hideT ? c.key + '.' : c.key + '. ' + c.text);\n"
+                   "        var cfig = fg && fg.c ? figureEl(fg.c[c.key]) : null;\n"
+                   "        if (cfig) li.appendChild(cfig);\n"
+                   "        ul.appendChild(li);\n"
+                   "      });")
+        t = patch(t, re.escape(anchor_b2), lambda m: code_b2, 'wrongbook 选项图', 1)
+
+        # (d) 懒加载触发点：空本 early-return 之后（只有真有错题才拉 figures.json）
+        anchor_c = '    var subjects = [];'
+        code_c = ('    ensureFigs();   // 有错题才懒加载图示索引；到位后自动重渲染补图\n'
+                  + anchor_c)
+        t = patch(t, re.escape(anchor_c), lambda m: code_c, 'wrongbook 懒加载触发', 1)
+
+        wb.write_text(t, encoding='utf-8', newline='\n')
+
+    # (e) 选项图限宽：site.css 的 .q-figure svg 宽度跟容器走（上限 440px），
+    #     在错题本选项里会拉成大饼；限到 220×160，与试卷页选项图观感一致。
+    wcss = out / 'wrongbook' / 'wrongbook.css'
+    if wcss.is_file():
+        t = wcss.read_text(encoding='utf-8')
+        anchor_d = '.wb-choices li { margin: 3px 0; overflow-wrap: anywhere; }'
+        code_d = (anchor_d +
+                  '\n.wb-choices .q-figure { margin: 4px 0 4px; }'
+                  '\n.wb-choices .q-figure svg { max-width: 220px; max-height: 160px; }')
+        t = patch(t, re.escape(anchor_d), lambda m: code_d, 'wrongbook 选项图样式', 1)
+        wcss.write_text(t, encoding='utf-8', newline='\n')
 
     # 7. 覆盖层：纯本地事件钩子、统计适配、关于页、改动清单、许可全文
     shutil.copy2(overlay / 'assets/stats.js', out / 'assets/stats.js')
