@@ -90,8 +90,9 @@
         questions.push({
           qid: q.id, topicId: id, topicName: graph.byId[id].name,
           prompt: q.prompt, type: q.type || 'choice', difficulty: q.difficulty || 'standard',
-          choices: q.choices ? q.choices.map(function (c) { return { key: c.key, text: c.text || '' }; }) : null,
+          choices: q.choices ? q.choices.map(function (c) { return { key: c.key, text: c.text || '', figure: c.figure || null }; }) : null,
           figure: q.figure || null,
+          hideChoiceText: !!q.hideChoiceText,
           answer: q.answer || '', explanation: q.explanation || ''
         });
         session.attempts[id] = (session.attempts[id] || []).concat([{ qid: q.id, result: 'correct' }]);
