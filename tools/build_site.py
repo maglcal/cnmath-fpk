@@ -483,7 +483,10 @@ def main():
     pats = []
     bid = args.build_id.strip()
     if bid and not bid.startswith('main-v'):
-        pats.append(r'<h2[^>]*>\s*' + re.escape(bid) + r'(?![0-9.])[^<]*</h2>')
+        # 测试序号按需递增（0.1.5.1 → 0.1.5.2…），CHANGES 只有一条系列小节，
+        # 按「ver.N」模式匹配而非精确 bid——否则重打包序号一变就静默回落到
+        # 已发布的正式小节，测试改动在弹窗/关于页消失（0.1.5.2 实测踩中）。
+        pats.append(r'<h2[^>]*>\s*' + re.escape(ver) + r'\.\d+(?![0-9.])[^<]*</h2>')
     pats += [r'<h2[^>]*>\s*main-v' + re.escape(ver) + r'(?![0-9.])[^<]*</h2>',
              r'<h2[^>]*>\s*' + re.escape(ver) + r'(?![0-9.])[^<]*</h2>']
     for pat in pats:
