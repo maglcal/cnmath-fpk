@@ -26,15 +26,18 @@ RUNTIME_FILES = [
     'children/history.js', 'children/children.css',
     'wrongbook/index.html', 'wrongbook/wrongbook.js', 'wrongbook/wrongbook.css',
     'finals/index.html', 'finals/finals.js', 'finals/finals.css',
+    'english/index.html', 'english/app.js', 'english/scenes.js', 'english/style.css',
 ]
+# 与 sync_data.py 的 DATA_FILES / DATA_DIRS 保持一致（新引擎实际 fetch 的数据）
 DATA_FILES = [
     'topics.json', 'dependencies.json', 'id-aliases.json',
     'cn-curriculum-standards.json', 'questions.json',
 ]
+DATA_DIRS = ['questions', 'mappings', 'english']
 HTML_PAGES = [
     'index.html', 'explore/index.html', 'diagnose/index.html',
     'children/index.html', 'children/history.html', 'wrongbook/index.html',
-    'finals/index.html',
+    'finals/index.html', 'english/index.html',
 ]
 
 errors = []
@@ -99,7 +102,7 @@ def main():
         need(anc.returncode == 0,
              '快照 HEAD(%s) 不包含站点基线 UPSTREAM_COMMIT(%s)' % (head[:8], commit[:8]))
         # 数据同步点在 origin/main 上、不在本地 data-sync 链上，不能用祖先关系校验；
-        # 改为实质校验：快照 HEAD 中各数据文件 blob 必须与数据同步点逐一一致。
+        # 改为实质校验：快照 HEAD 中各数据 blob/tree 必须与数据同步点逐一一致。
         for name in DATA_FILES:
             b1 = subprocess.run(['git', '-C', str(src), 'rev-parse', 'HEAD:data/%s' % name],
                                 capture_output=True, text=True)
@@ -112,6 +115,18 @@ def main():
                 need(b1.stdout.strip() == b2.stdout.strip(),
                      'data/%s 与数据同步点 %s 不一致（快照被改动或 UPSTREAM_DATA_COMMIT 过期）'
                      % (name, data_commit[:8]))
+        for d in DATA_DIRS:
+            b1 = subprocess.run(['git', '-C', str(src), 'rev-parse', 'HEAD:data/%s' % d],
+                                capture_output=True, text=True)
+            b2 = subprocess.run(['git', '-C', str(src), 'rev-parse', '%s:data/%s' % (data_commit, d)],
+                                capture_output=True, text=True)
+            need(b1.returncode == 0, '快照 HEAD 缺少 data/%s/ 目录' % d)
+            need(b2.returncode == 0,
+                 '数据同步点 %s 缺少 data/%s/ 目录' % (data_commit[:8], d))
+            if b1.returncode == 0 and b2.returncode == 0:
+                need(b1.stdout.strip() == b2.stdout.strip(),
+                     'data/%s/ 目录树与数据同步点 %s 不一致（快照被改动或白名单过期）'
+                     % (d, data_commit[:8]))
 
     # 清场重建（app/www 是产物，非源码）
     if out.exists():
@@ -139,20 +154,28 @@ def main():
         if p.exists():
             shutil.rmtree(p)
 
-    # 3. 数据：只搬前端实际 fetch 的 5 个文件
+    # 3. 数据：平文件白名单（questions.json 单文件不进产物——新版运行时全部读
+    #    data/questions/<学科>.json 拆分，全量只在构建期抽 figures 用）+ 目录白名单
     (out / 'data').mkdir(parents=True, exist_ok=True)
     for name in DATA_FILES:
+        if name == 'questions.json':
+            continue
         s = src / 'data' / name
         need(s.is_file(), '数据文件缺失: data/%s' % name)
         if s.is_file():
             shutil.copy2(s, out / 'data' / name)
+    for d in DATA_DIRS:
+        s = src / 'data' / d
+        need(s.is_dir(), '数据目录缺失: data/%s/' % d)
+        if s.is_dir():
+            shutil.copytree(s, out / 'data' / d, dirs_exist_ok=True)
 
     # 3.5 图示索引 figures.json：错题本按 qid 取题干图 / 选项图。
     #     错题快照刻意不存图（localStorage 单桶 300 条 × 最大 33KB 图必顶爆配额，
-    #     写失败连错题本身都记不进去），改在构建期从题库抽一份只含图的轻量索引，
-    #     错题本页懒加载。包内 questions.json 本就含这些图，这里只是给错题本
-    #     单开一条 3MB 级取图通道，不必为几张图拉 15MB 全题库。
-    qpath = out / 'data' / 'questions.json'
+    #     写失败连错题本身都记不进去），改在构建期从上游全量题库抽一份只含图的
+    #     轻量索引，错题本页懒加载。产物不再带全量 questions.json（新版运行时
+    #     全部读拆分题库），抽图源改读快照仓上游全量（上游双写期仍在）。
+    qpath = src / 'data' / 'questions.json'
     figs = {}
     if qpath.is_file():
         try:
@@ -204,7 +227,9 @@ def main():
         t = patch(t, r'\s*<a class="nav-link" href="[^"]*kp/">知识点索引</a>', '',
                   rel + ' nav kp', kp_expect)
         t = patch(t, r'\s*<a class="btn btn-lg" href="[^"]*goods/">学习好物</a>', '',
-                  rel + ' hero goods', 1 if rel == 'index.html' else 0)
+                  rel + ' hero goods', 0)
+        # 注：上游 pre-split 已自行删除首页 hero 导流大按钮，预期 0——若命中 1 说明
+        # 导流回归，FAIL-LOUD 触发人工确认（届时应裁掉而非放行）。
         t = patch(t, r'\s*<a class="nav-link resource-search-btn"[\s\S]*?</a>', '',
                   rel + ' 资源搜索', 1 if rel == 'index.html' else 0)
         t = patch(t, r'\s*<a class="iq-card"[\s\S]*?</a>', '',
@@ -233,6 +258,23 @@ def main():
                   '</p>' % (prefix, prefix))
         t = patch(t, r'<footer class="site-footer">[\s\S]*?</footer>', footer + '\n</footer>',
                   rel + ' footer', 1)
+
+        # 4.6 云同步文案改本地：裁掉 account/sync 后「登录后同步到云端」不成立，
+        #     留着就是误导（点了没入口、说了不生效）。children 页由 7.1.2 单独处理。
+        copy_fix = {
+            'english/index.html': (
+                '不登录时进度只存在这台浏览器；登录账号（可选）后会同步到云端。',
+                '进度只存在这台浏览器，不上传。'),
+            'wrongbook/index.html': (
+                '不登录时数据只留在这台浏览器，不会上传；登录账号（可选）后才同步到云端。',
+                '数据只留在这台浏览器，不会上传。'),
+            'finals/index.html': (
+                '不登录时计划只存在这台浏览器，不会上传；登录账号（可选）后才同步到云端。',
+                '计划只存在这台浏览器，不会上传。'),
+        }
+        if rel in copy_fix:
+            old_c, new_c = copy_fix[rel]
+            t = patch(t, re.escape(old_c), lambda m: new_c, rel + ' 云同步文案', 1)
 
         p.write_text(t, encoding='utf-8', newline='\n')
 
@@ -377,6 +419,25 @@ def main():
     shutil.copy2(overlay / 'ABOUT-NAS.html', out / 'ABOUT-NAS.html')
     shutil.copy2(overlay / 'CHANGES.html', out / 'CHANGES.html')
 
+    # 7.0.1 裁掉云端账号/同步（合规红线）：account.js 直连 api.math.pansgo.com
+    #      （verify_grant 条件 1 外部引用 + 零联网原则），sync.js 依赖其登录态。
+    #      页面 script 标签一并裁除，否则 check_refs 引用完整性 FAIL。
+    #      activity.js（本地打卡）、edition.js（本地映射投影）、english.js 保留。
+    for rel in ('assets/account.js', 'assets/sync.js'):
+        p = out / rel
+        if p.exists():
+            p.unlink()
+    for rel in HTML_PAGES:
+        p = out / rel
+        if not p.is_file():
+            continue
+        t = p.read_text(encoding='utf-8')
+        for name in ('account', 'sync'):
+            n = 1 if ('assets/%s.js' % name) in t else 0
+            t = patch(t, r'\s*<script src="[^"]*assets/%s\.js"></script>' % name,
+                      '', rel + ' 裁 ' + name, n)
+        p.write_text(t, encoding='utf-8', newline='\n')
+
     # 7.1 试卷模块（0.1.4 新增，纯本地零外部请求）：独立页 + 工具脚本
     need((overlay / 'paper/index.html').is_file(), 'overlay/paper/index.html 缺失')
     need((overlay / 'assets/paper-tools.js').is_file(), 'overlay/assets/paper-tools.js 缺失')
@@ -410,8 +471,8 @@ def main():
     ck = out / 'children/index.html'
     if ck.is_file():
         t = ck.read_text(encoding='utf-8')
-        old_note = ('<p class="muted small kid-note">档案和诊断记录保存在当前浏览器中，不上传，也没有账号。'
-                    '清除浏览器数据或更换设备前，请先导出备份，再在新浏览器中导入。</p>')
+        old_note = ('<p class="muted small kid-note">档案和诊断记录默认只保存在当前浏览器中，不登录就不会上传；'
+                    '登录账号（可选，邮箱验证码）后才会同步到云端，方便换设备。清除浏览器数据或更换设备前，仍建议先导出备份。</p>')
         new_note = ('<p class="muted small kid-note">档案和诊断记录默认保存在当前浏览器中，不上传，也没有账号；'
                     '可在上方主动开启「保存到 NAS 本地」，按当前飞牛账号保存一份副本到 NAS 应用数据目录，'
                     '未开启时不会向服务器读写。清除浏览器数据或更换设备前，建议先导出备份。</p>')

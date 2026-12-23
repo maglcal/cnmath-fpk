@@ -3,7 +3,7 @@
 """上游数据同步器（上游 2026-11-25 仓库拆分后的双轨机制）。
 
 背景：上游把网站源码迁出至私有仓，公开仓只留数据与数据工具链。
-本工程策略：站点源码冻结在 UPSTREAM_COMMIT（拆分前最后完整快照），
+本工程策略：站点源码冻结在 UPSTREAM_COMMIT（拆分前最后完整快照 pre-split-2026-11-25），
 数据持续从上游 origin/main 同步白名单文件，落在快照仓 data-sync 分支上。
 
 双 commit 钉版本：
@@ -17,9 +17,13 @@
 
 纪律：
 - --apply 前必须先 --list 人审提交清单（工具不替你审）。
-- 白名单外的数据文件（data/_qbatches、data/mappings 等）冻结引擎不 fetch，不搬运。
-- questions.json 单文件是上游拆分过渡期的双写产物；一旦上游废弃单文件，
-  白名单 checkout 会直接 FAIL（fail loud），届时需人工决定拼接预案，绝不静默降级。
+- 白名单 = DATA_FILES（平文件）+ DATA_DIRS（整目录）。站点基线跟到 pre-split 后
+  新引擎实际 fetch：data/questions/<学科>.json（按科拆分题库，替代全量）、
+  data/mappings/*.json（教材版本落点，诊断页/图谱页 edition 界面）、
+  data/english/days.json（每日一句），三者进白名单；data/_qbatches 等仍不搬。
+- questions.json 单文件是上游拆分过渡期的双写产物（构建期 figures 抽取仍读它，
+  产物不放）；一旦上游废弃单文件，白名单 checkout 会直接 FAIL（fail loud），
+  届时需人工决定拼接预案，绝不静默降级。
 """
 import argparse
 import subprocess
@@ -27,10 +31,15 @@ import sys
 import tempfile
 from pathlib import Path
 
-# 与 build_site.py 的 DATA_FILES 保持一致（冻结引擎实际 fetch 的数据文件）
+# 与 build_site.py 的 DATA_FILES / DATA_DIRS 保持一致（新引擎实际 fetch 的数据）
 DATA_FILES = [
     'topics.json', 'dependencies.json', 'id-aliases.json',
     'cn-curriculum-standards.json', 'questions.json',
+]
+DATA_DIRS = [
+    'questions',   # 按学科拆分题库（新引擎唯一读题入口，含 index.json）
+    'mappings',    # 教材版本落点（诊断页/图谱页 edition 界面）
+    'english',     # 每日一句 days.json
 ]
 
 
@@ -76,9 +85,11 @@ def main():
         die('ref 不存在: %s' % args.ref)
     ref = r.stdout.strip()
 
-    # 数据健康前提：白名单文件在来源 ref 上必须齐全
+    # 数据健康前提：白名单文件/目录在来源 ref 上必须齐全
     missing = [f for f in DATA_FILES
                if git(snap, 'cat-file', '-e', '%s:data/%s' % (ref, f), check=False).returncode != 0]
+    missing += [d + '/' for d in DATA_DIRS
+                if git(snap, 'cat-file', '-e', '%s:data/%s' % (ref, d), check=False).returncode != 0]
     if missing:
         die('来源 ref 缺少白名单数据文件（可能上游废弃单文件，须人工裁决）: %s'
             % ', '.join(missing))
@@ -88,8 +99,13 @@ def main():
     commits = [ln for ln in log.stdout.splitlines() if ln.strip()]
     touched = git(snap, 'diff', '--name-only', '%s..%s' % (base, ref), '--', 'data/').stdout.split()
     touched = sorted({t for t in touched if t.startswith('data/')})
-    in_scope = [t for t in touched if t[5:] in DATA_FILES]
-    out_scope = [t for t in touched if t[5:] not in DATA_FILES]
+    def in_white(rel):
+        # rel 形如 data/questions/math.json：平文件精确匹配，或落在白名单目录下
+        name = rel[5:]
+        return name in DATA_FILES or name.split('/')[0] in DATA_DIRS
+
+    in_scope = [t for t in touched if in_white(t)]
+    out_scope = [t for t in touched if not in_white(t)]
 
     print('== 数据同步人审清单 ==')
     print('站点基线（UPSTREAM_COMMIT，冻结）: %s' % base[:12])
@@ -160,9 +176,12 @@ def main():
     git(snap, 'checkout', '-B', 'data-sync')
     for f in DATA_FILES:
         git(snap, 'checkout', ref, '--', 'data/' + f)
+    for d in DATA_DIRS:
+        git(snap, 'checkout', ref, '--', 'data/' + d)
     prev_data = data_commit_file.read_text(encoding='utf-8').strip() if data_commit_file.is_file() else base
-    msg = ('数据同步：上游 %s（%s..%s）\n\n来源 ref: %s\n上一数据点: %s\n白名单文件: %s\n'
-           % (ref[:12], base[:8], ref[:8], args.ref, prev_data[:12], ', '.join(DATA_FILES)))
+    msg = ('数据同步：上游 %s（%s..%s）\n\n来源 ref: %s\n上一数据点: %s\n白名单: %s + 目录 %s\n'
+           % (ref[:12], base[:8], ref[:8], args.ref, prev_data[:12],
+              ', '.join(DATA_FILES), ', '.join(DATA_DIRS)))
     git(snap, 'commit', '-m', msg)
     new_head = git(snap, 'rev-parse', 'HEAD').stdout.strip()
 

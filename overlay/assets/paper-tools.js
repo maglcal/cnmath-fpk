@@ -39,7 +39,9 @@
 
   function loadData(subject) {
     if (!E) return Promise.reject(new Error('引擎未加载：请先引入 diagnose/engine.js'));
-    var urls = ['../data/topics.json', '../data/dependencies.json', '../data/questions.json'];
+    // 题库按学科分文件（data/questions/<学科>.json），与诊断页同口径；404/损坏时
+    // 回退空数组，buildGraph 自动落 diagnostic_question 出题（不会空卷炸页）。
+    var urls = ['../data/topics.json', '../data/dependencies.json'];
     return Promise.all(urls.map(function (u) { return fetch(u); })).then(function (rs) {
       rs.forEach(function (r, i) { if (!r.ok) throw new Error(urls[i] + ' → HTTP ' + r.status); });
       return Promise.all(rs.map(function (r) { return r.json(); }));
@@ -48,8 +50,13 @@
       var allow = Object.create(null);
       topics.forEach(function (t) { allow[t.id] = true; });
       var deps = js[1].filter(function (d) { return allow[d.topicId] && allow[d.prerequisiteId]; });
-      var questions = js[2].filter(function (q) { return allow[q.topicId]; });
-      return { graph: E.buildGraph(topics, deps, questions), topics: topics, deps: deps, questions: questions };
+      return fetch('../data/questions/' + subject + '.json')
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; })
+        .then(function (rows) {
+          var questions = (Array.isArray(rows) ? rows : []).filter(function (q) { return allow[q.topicId]; });
+          return { graph: E.buildGraph(topics, deps, questions), topics: topics, deps: deps, questions: questions };
+        });
     });
   }
 
