@@ -20,7 +20,7 @@
     ]
   },
   {
-    "stepTitle": "匿名使用统计（可选，默认关闭）",
+    "stepTitle": "匿名使用统计",
     "items": [
       {
         "type": "tips",
