@@ -609,18 +609,21 @@ def main():
 
     up_items = []
     plain_latest = []
-    for x in latest_lis:
+    # 序号前缀：tips 各条独立渲染、无列表语义，不编号就是一坨（真机截图反馈）。
+    # 纯文本前缀不依赖 fnOS 的 HTML 渲染，肯定可见；changelog（plain_*）保持
+    # 句子拼接不带号——它是单行字段，内联编号反而乱。
+    for i, x in enumerate(latest_lis, 1):
         t = _plain(x)
         need(t, 'CHANGES 版本小节存在剥标签后为空的条目')
         plain_latest.append(t)
-        up_items.append({'type': 'tips', 'helpText': t})
+        up_items.append({'type': 'tips', 'helpText': '%d. %s' % (i, t)})
     up_items.append({'type': 'tips', 'helpText': '最近更新'})
     plain_recent = []
-    for x in recent_lis:
+    for i, x in enumerate(recent_lis, 1):
         t = _plain(x)
         need(t, '「最近更新」卡片存在剥标签后为空的条目')
         plain_recent.append(t)
-        up_items.append({'type': 'tips', 'helpText': t})
+        up_items.append({'type': 'tips', 'helpText': '%d. %s' % (i, t)})
     up_doc = [{'stepTitle': '更新内容', 'items': up_items}]
     up_text = json.dumps(up_doc, ensure_ascii=False, indent=2) + '\n'
     need(len(up_items) == len(latest_lis) + len(recent_lis) + 1,
