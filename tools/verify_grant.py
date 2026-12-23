@@ -123,6 +123,11 @@ def check_c1(root, www):
     # 变现词只查对外展示文案，说明页里「不暗示…赞助」这类否定句不算
     display_blob = mf.get('desc', '') + json.dumps(
         json.loads(text(root / 'wizard/install')), ensure_ascii=False) + text(root / 'app/ui/config')
+    # 升级时机展示的两路同源文案（build_site.py 7.8 生成）也属对外展示：
+    # wizard/upgrade 升级向导 + .build/changelog.txt（打包时替换 manifest changelog）
+    for gen in (root / 'wizard/upgrade', root / '.build/changelog.txt'):
+        if gen.is_file():
+            display_blob += text(gen)
     need(not re.search(r'打赏|捐赠|付费解锁|会员专享|立即购买|推广链接|淘宝联盟|京东联盟',
                        display_blob), '对外展示文案含变现词')
     notes.append('条件1 PASS：零自动加载外部引用、零推广导流、免费声明齐全')
@@ -202,8 +207,13 @@ def check_c3(root, www):
 
     wz = json.loads(text(root / 'wizard/install'))
     blob = json.dumps(wz, ensure_ascii=False)
+    # 升级时机文案（wizard/upgrade 升级向导、.build/changelog.txt 待打包 changelog）
+    # 与 CHANGES.html 同源生成，但闸门不依赖生成链假设——存在即一并扫
+    for gen in (root / 'wizard/upgrade', root / '.build/changelog.txt'):
+        if gen.is_file():
+            blob += text(gen)
     for w in banned:
-        need(w not in blob, '安装向导文案含禁用词「%s」' % w)
+        need(w not in blob, '向导/升级文案含禁用词「%s」' % w)
 
     # 随包页面也是公开发布物：纳入禁用词扫描（此前只扫 manifest/ui/向导，页面漏网）
     for rel in ['ABOUT-NAS.html', 'CHANGES.html']:

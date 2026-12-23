@@ -12,3 +12,5 @@ overlay/assets/stats-endpoint.js
 store-listing/forum/
 .playwright-cli/
 diag.yaml
+# 构建生成物：升级向导从 CHANGES.html 同源抽取（build_site.py 7.8），每次构建覆盖
+wizard/upgrade

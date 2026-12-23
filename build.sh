@@ -80,6 +80,30 @@ STAGE="${ROOT}/.build/stage"
 rm -rf "${STAGE}"
 mkdir -p "${STAGE}/app/ui" "${STAGE}/app/www" "${STAGE}/cmd" "${STAGE}/config" "${STAGE}/wizard"
 cp "${ROOT}/manifest" "${STAGE}/manifest"
+# manifest changelog（应用中心点「更新」时展示）不手抄：用 build_site 7.8 从
+# CHANGES.html 同源生成的 .build/changelog.txt 替换 staging里的行（仓库 manifest
+# 不动，构建不脏工作区）。缺失即 FAIL——宁可不出包，不让点更新看到过期文案。
+"${PY}" - "${ROOT}/manifest" "${ROOT}/.build/changelog.txt" "${STAGE}/manifest" <<'PYCL'
+import sys, pathlib
+mf, src, dst = map(pathlib.Path, sys.argv[1:4])
+if not src.is_file():
+    print('ERROR: %s 缺失（build_site.py 7.8 未生成 changelog），禁止出包' % src, file=sys.stderr)
+    sys.exit(1)
+cl = src.read_text(encoding='utf-8').strip()
+lines = mf.read_text(encoding='utf-8').splitlines()
+out, n = [], 0
+for ln in lines:
+    if ln.startswith('changelog='):
+        out.append('changelog=' + cl)
+        n += 1
+    else:
+        out.append(ln)
+if n != 1:
+    print('ERROR: manifest 缺少唯一的 changelog= 行（命中 %d）' % n, file=sys.stderr)
+    sys.exit(1)
+dst.write_text('\n'.join(out) + '\n', encoding='utf-8', newline='\n')
+print('    manifest changelog 同源替换：%d 字' % len(cl))
+PYCL
 cp "${ROOT}/ICON.PNG" "${ROOT}/ICON_256.PNG" "${STAGE}/"
 cp -a "${ROOT}/app/ui/." "${STAGE}/app/ui/"
 cp -a "${ROOT}/app/www/." "${STAGE}/app/www/"

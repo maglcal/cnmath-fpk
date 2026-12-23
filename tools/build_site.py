@@ -10,6 +10,7 @@
 """
 import argparse
 import hashlib
+import html
 import json
 import re
 import shutil
@@ -621,6 +622,59 @@ def main():
                    % (prefix, wn_hash, prefix))
             t = patch(t, r'</body>', tag + '</body>', rel + ' 升级弹窗', 1)
             p.write_text(t, encoding='utf-8', newline='\n')
+
+    # 7.8 升级时机的更新内容展示（2026-12-23 需求：点「更新」开始安装时就弹，
+    #     不是打开页面时才弹）。两路同源输出，内容全部复用 latest_lis /
+    #     recent_lis 同一抽取结果，不同源不手抄：
+    #     a) wizard/upgrade —— fnOS 升级向导页（升级流程中展示，纯 tips 步骤）；
+    #     b) .build/changelog.txt —— 打包时替换 manifest 的 changelog= 行
+    #        （应用中心点「更新」时展示的更新日志字段）。
+    #     两者均为构建生成物（wizard/upgrade 入 .gitignore），每次构建覆盖。
+    def _plain(h):
+        return html.unescape(re.sub(r'<[^>]+>', '', h)).strip()
+
+    up_items = []
+    plain_latest = []
+    for x in latest_lis:
+        t = _plain(x)
+        need(t, 'CHANGES 版本小节存在剥标签后为空的条目')
+        plain_latest.append(t)
+        up_items.append({'type': 'tips', 'helpText': t})
+    up_items.append({'type': 'tips', 'helpText': '最近更新'})
+    plain_recent = []
+    for x in recent_lis:
+        t = _plain(x)
+        need(t, '「最近更新」卡片存在剥标签后为空的条目')
+        plain_recent.append(t)
+        up_items.append({'type': 'tips', 'helpText': t})
+    up_doc = [{'stepTitle': '更新内容', 'items': up_items}]
+    up_text = json.dumps(up_doc, ensure_ascii=False, indent=2) + '\n'
+    need(len(up_items) == len(latest_lis) + len(recent_lis) + 1,
+         'wizard/upgrade 条目数与 CHANGES 抽取不一致')
+    need('<' not in up_text and '__CNM_' not in up_text,
+         'wizard/upgrade 含残留 HTML 标签或占位符')
+    (root / 'wizard').mkdir(exist_ok=True)
+    (root / 'wizard/upgrade').write_text(up_text, encoding='utf-8', newline='\n')
+
+    # manifest changelog：动态段同源 + 固定合规尾注（声明性文本，不随版本变）。
+    # 合规尾注与 verify_grant 对 manifest 的要求呼应：免费声明、原作者改编声明、
+    # 统计默认关闭——升级展示时也要传达，不能只靠安装向导。
+    CL_TAIL = ('永久免费，无商业推广、无内购。基于开源项目 cn-math-taxonomy'
+               '（CC BY-NC 4.0）改编，原作者署名、原仓库与原站点链接、许可全文'
+               '见应用内「关于 / 数据来源」页；本应用由第三方独立改编维护，'
+               '与原项目无任何关联或背书关系。匿名使用统计为独立可插拔模块，'
+               '默认关闭，仅上报三类匿名事件，可随时关闭。')
+    cl_bid = (args.build_id[len('main-v'):]
+              if args.build_id.startswith('main-v') else args.build_id)
+    cl_text = ('本版更新（%s）：%s最近更新：%s%s' % (
+        cl_bid,
+        ''.join(t if t.endswith('。') else t + '。' for t in plain_latest),
+        '；'.join(plain_recent) + '。',
+        CL_TAIL))
+    need('<' not in cl_text, 'changelog 含残留 HTML 标签')
+    (root / '.build').mkdir(exist_ok=True)
+    (root / '.build/changelog.txt').write_text(cl_text + '\n',
+                                               encoding='utf-8', newline='\n')
 
     if args.stats_config:
         sc = Path(args.stats_config)
