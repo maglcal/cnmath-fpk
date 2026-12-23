@@ -477,18 +477,34 @@ def main():
     ver = mv.group(1).strip() if mv else ''
     changes = (out / 'CHANGES.html').read_text(encoding='utf-8')
     sec = None
-    for pat in (r'<h2[^>]*>\s*main-v' + re.escape(ver) + r'(?![0-9.])[^<]*</h2>',
-                r'<h2[^>]*>\s*' + re.escape(ver) + r'(?![0-9.])[^<]*</h2>'):
+    # 测试迭代不升 manifest 版本号（用户规矩），只按 ver 抽会一直命中已发布的正式
+    # 小节，测试改动在弹窗/关于页永远看不到。故测试构建优先按 BUILD_ID（0.1.5.1）
+    # 找独立小节，找不到再回落 main-v{ver} / {ver}（正式发布走此路，行为不变）。
+    pats = []
+    bid = args.build_id.strip()
+    if bid and not bid.startswith('main-v'):
+        pats.append(r'<h2[^>]*>\s*' + re.escape(bid) + r'(?![0-9.])[^<]*</h2>')
+    pats += [r'<h2[^>]*>\s*main-v' + re.escape(ver) + r'(?![0-9.])[^<]*</h2>',
+             r'<h2[^>]*>\s*' + re.escape(ver) + r'(?![0-9.])[^<]*</h2>']
+    for pat in pats:
         m2 = re.search(pat, changes)
         if m2:
             sec = m2
             break
-    need(sec is not None, 'CHANGES.html 找不到当前版本 %s 的小节标题' % ver)
+    need(sec is not None, 'CHANGES.html 找不到当前版本 %s / 构建 %s 的小节标题'
+         % (ver, args.build_id))
     mc = re.search(r'<div class="card">(.*?)</div>', changes[sec.end():], re.S)
     need(mc is not None, 'CHANGES.html 版本 %s 小节缺少 card 内容' % ver)
     latest_lis = re.findall(r'<li>(.*?)</li>', mc.group(1), re.S)
     need(bool(latest_lis), 'CHANGES.html 版本 %s 小节没有任何 <li> 条目' % ver)
     latest_html = '\n'.join('      <li>%s</li>' % x.strip() for x in latest_lis)
+
+    # 「最近更新」段（更新信息规范：凡界面显示更新内容必须尾附）。取 CHANGES.html
+    # 顶部最近更新卡片的 <li>，与 whatsnew.js 弹窗共用同一抽取结果，不同源不手抄。
+    m3 = re.search(r'<p><strong>最近更新</strong></p>\s*<ul>(.*?)</ul>', changes, re.S)
+    need(m3 is not None, 'CHANGES.html 顶部缺少「最近更新」卡片')
+    recent_lis = re.findall(r'<li>(.*?)</li>', m3.group(1), re.S) if m3 else []
+    need(bool(recent_lis), '「最近更新」卡片没有任何 <li> 条目')
 
     for token, value in {
         '{{VER}}': ver,
@@ -510,6 +526,37 @@ def main():
     need('__CNM_VERSION__' in ut, 'update-check.js 缺少 __CNM_VERSION__ 占位')
     uc.write_text(ut.replace('__CNM_VERSION__', mv.group(1).strip() if mv else ''),
                   encoding='utf-8', newline='\n')
+
+    # 7.7 升级弹窗 whatsnew.js：版本/构建号/更新条目构建时烧入，运行期零联网。
+    #     内容与关于页「本版更新内容」同源（复用 latest_lis / recent_lis 同一抽取
+    #     结果，不同源不手抄）。localStorage 版本戳去重：同「版本|构建号」只弹一次。
+    #     注入全部功能页（与 7.3 反馈 SDK 同一批页面），URL 挂内容指纹防缓存。
+    wn_src = overlay / 'assets/whatsnew.js'
+    need(wn_src.is_file(), 'overlay/assets/whatsnew.js 缺失（升级弹窗）')
+    if wn_src.is_file():
+        wt = wn_src.read_text(encoding='utf-8')
+        for ph in ('__CNM_VERSION__', '__CNM_BUILD_ID__', '__CNM_DATA__'):
+            need(ph in wt, 'whatsnew.js 缺少 %s 占位' % ph)
+        payload = json.dumps({'items': latest_lis, 'recent': recent_lis},
+                             ensure_ascii=False, separators=(',', ':'))
+        wt = wt.replace('__CNM_VERSION__', ver)
+        wt = wt.replace('__CNM_BUILD_ID__', args.build_id)
+        wt = wt.replace('__CNM_DATA__', payload)
+        need('__CNM_' not in wt, 'whatsnew.js 占位符未清零，流入产物')
+        wn_out = out / 'assets/whatsnew.js'
+        wn_out.write_text(wt, encoding='utf-8', newline='\n')
+        wn_hash = hashlib.sha256(wt.encode('utf-8')).hexdigest()[:8]
+        for rel in fb_pages:
+            p = out / rel
+            if not p.is_file():
+                continue
+            t = p.read_text(encoding='utf-8')
+            prefix = '' if '/' not in rel else '../'
+            tag = ('<!-- whatsnew -->\n'
+                   '<script src="%sassets/whatsnew.js?v=%s" data-base="%s"></script>\n'
+                   % (prefix, wn_hash, prefix))
+            t = patch(t, r'</body>', tag + '</body>', rel + ' 升级弹窗', 1)
+            p.write_text(t, encoding='utf-8', newline='\n')
 
     if args.stats_config:
         sc = Path(args.stats_config)
