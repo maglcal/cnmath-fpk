@@ -565,7 +565,8 @@ def main():
     latest_html = '\n'.join('      <li>%s</li>' % x.strip() for x in latest_lis)
 
     # 「最近更新」段（更新信息规范：凡界面显示更新内容必须尾附）。取 CHANGES.html
-    # 顶部最近更新卡片的 <li>，与 whatsnew.js 弹窗共用同一抽取结果，不同源不手抄。
+    # 顶部最近更新卡片的 <li>，与 7.8 的 wizard/upgrade / changelog 同一抽取结果，
+    # 不同源不手抄。
     m3 = re.search(r'<p><strong>最近更新</strong></p>\s*<ul>(.*?)</ul>', changes, re.S)
     need(m3 is not None, 'CHANGES.html 顶部缺少「最近更新」卡片')
     recent_lis = re.findall(r'<li>(.*?)</li>', m3.group(1), re.S) if m3 else []
@@ -592,36 +593,9 @@ def main():
     uc.write_text(ut.replace('__CNM_VERSION__', mv.group(1).strip() if mv else ''),
                   encoding='utf-8', newline='\n')
 
-    # 7.7 升级弹窗 whatsnew.js：版本/构建号/更新条目构建时烧入，运行期零联网。
-    #     内容与关于页「本版更新内容」同源（复用 latest_lis / recent_lis 同一抽取
-    #     结果，不同源不手抄）。localStorage 版本戳去重：同「版本|构建号」只弹一次。
-    #     注入全部功能页（与 7.3 反馈 SDK 同一批页面），URL 挂内容指纹防缓存。
-    wn_src = overlay / 'assets/whatsnew.js'
-    need(wn_src.is_file(), 'overlay/assets/whatsnew.js 缺失（升级弹窗）')
-    if wn_src.is_file():
-        wt = wn_src.read_text(encoding='utf-8')
-        for ph in ('__CNM_VERSION__', '__CNM_BUILD_ID__', '__CNM_DATA__'):
-            need(ph in wt, 'whatsnew.js 缺少 %s 占位' % ph)
-        payload = json.dumps({'items': latest_lis, 'recent': recent_lis},
-                             ensure_ascii=False, separators=(',', ':'))
-        wt = wt.replace('__CNM_VERSION__', ver)
-        wt = wt.replace('__CNM_BUILD_ID__', args.build_id)
-        wt = wt.replace('__CNM_DATA__', payload)
-        need('__CNM_' not in wt, 'whatsnew.js 占位符未清零，流入产物')
-        wn_out = out / 'assets/whatsnew.js'
-        wn_out.write_text(wt, encoding='utf-8', newline='\n')
-        wn_hash = hashlib.sha256(wt.encode('utf-8')).hexdigest()[:8]
-        for rel in fb_pages:
-            p = out / rel
-            if not p.is_file():
-                continue
-            t = p.read_text(encoding='utf-8')
-            prefix = '' if '/' not in rel else '../'
-            tag = ('<!-- whatsnew -->\n'
-                   '<script src="%sassets/whatsnew.js?v=%s" data-base="%s"></script>\n'
-                   % (prefix, wn_hash, prefix))
-            t = patch(t, r'</body>', tag + '</body>', rel + ' 升级弹窗', 1)
-            p.write_text(t, encoding='utf-8', newline='\n')
+    # 7.7 已移除（2026-12-23）：原「打开页面时」升级弹窗 whatsnew.js。需求改为
+    #     点「更新」开始安装时展示更新内容，由 7.8 的 wizard/upgrade 升级向导 +
+    #     manifest changelog 承担；打开时不再弹（用户拍板删除，不留兜底）。
 
     # 7.8 升级时机的更新内容展示（2026-12-23 需求：点「更新」开始安装时就弹，
     #     不是打开页面时才弹）。两路同源输出，内容全部复用 latest_lis /
